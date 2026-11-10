@@ -1,5 +1,3 @@
-
-
 pub mod structs;
 pub mod ext_type;
 pub mod ser;
