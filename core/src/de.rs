@@ -1081,7 +1081,15 @@ impl<'a> Deserializer<'a>{
         frame @ (b'[' | b'{') => {
           self.scratch.extend(enclosing.take());
           self.discard();
-          Some(frame)
+
+          if frame == b'['
+            && self.parse_whitespace() == Some(b':')
+          {
+            self.ignore_id_map()?;
+            None
+          }else{
+            Some(frame)
+          }
         }
         _ => return Err(self.peek_error(ErrorCode::ExpectedSomeValue)),
       };
@@ -1216,6 +1224,58 @@ impl<'a> Deserializer<'a>{
     }
 
     Ok(())
+  }
+
+  fn ignore_id_map(&mut self) -> Result<(), Error>{
+    let outer_scratch = std::mem::take(&mut self.scratch);
+    let result = self.ignore_id_map_inner();
+    self.scratch = outer_scratch;
+    result
+  }
+
+  fn ignore_id_map_inner(&mut self) -> Result<(), Error>{
+    // At this point `self.index` points to the leading colon:
+    // [:key:value,key:value]
+    self.discard();
+
+    match self.parse_whitespace(){
+      Some(b']') => {
+        self.discard();
+        return Ok(());
+      }
+      Some(_) => {}
+      None => return Err(self.peek_error(ErrorCode::EofWhileParsingIdMap)),
+    }
+
+    loop{
+      match self.parse_whitespace(){
+        Some(b'-') => {
+          self.discard();
+          self.ignore_integer()?;
+        }
+        Some(b'0'..=b'9') => self.ignore_integer()?,
+        Some(_) => return Err(self.peek_error(ErrorCode::ExpectedNumericKey)),
+        None => return Err(self.peek_error(ErrorCode::EofWhileParsingIdMap)),
+      }
+
+      self.parse_id_map_colon()?;
+      self.ignore_value()?;
+
+      match self.parse_whitespace(){
+        Some(b']') => {
+          self.discard();
+          return Ok(());
+        }
+        Some(b',') => {
+          self.discard();
+          if self.parse_whitespace() == Some(b']') {
+            return Err(self.peek_error(ErrorCode::TrailingComma));
+          }
+        }
+        Some(_) => return Err(self.peek_error(ErrorCode::ExpectedObjectCommaOrEnd)),
+        None => return Err(self.peek_error(ErrorCode::EofWhileParsingIdMap)),
+      }
+    }
   }
 
   fn ignore_str(&mut self) -> Result<(), Error>{
