@@ -95,7 +95,7 @@ pub struct Content{
 
   // 3.0 Update
   #[serde(rename = "attachmentData")]
-  pub attachment_data : Option<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>,
+  pub attachment_data : Option<OptionMap<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -358,7 +358,7 @@ pub struct PhotoInfo{
 
   // 3.0 Update
   #[serde(rename = "nikkiAttachmentData")]
-  pub nikki_attachment_data : Option<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>,
+  pub nikki_attachment_data : Option<OptionMap<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>>,
 
   #[serde(rename = "nikkiHidden")]
   pub nikki_hidden: bool,
