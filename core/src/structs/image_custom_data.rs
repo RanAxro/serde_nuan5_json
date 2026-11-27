@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use serde::{Serialize, Deserialize};
 use serde_nuan5json_macro::with_transform_fields;
 use crate::ext_type::*;
@@ -91,6 +92,10 @@ pub struct Content{
 
   #[serde(rename = "wearingDIYInfos")]
   pub wearing_diy_infos: AdaptiveArray<NikkiDIY>,
+
+  // 3.0 Update
+  #[serde(rename = "attachmentData")]
+  pub attachment_data : Option<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -196,6 +201,14 @@ pub struct NormalOutfitInfo{
 
   #[serde(rename = "nikkiDIY")]
   pub nikki_diy: AdaptiveArray<NikkiDIY>,
+
+  // 3.0 Update
+  #[serde(rename = "patternData")]
+  pub pattern_data: Option<IdMap<i64>>,
+
+  // 3.0 Update
+  #[serde(rename = "nikkiAttachmentData")]
+  pub nikki_attachment_data : Option<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>,
 
   #[serde(rename = "magicballColorIds")]
   pub magicball_color_ids: Option<AdaptiveArray<i64>>,
@@ -338,6 +351,14 @@ pub struct PhotoInfo{
 
   #[serde(rename = "nikkiDIY")]
   pub nikki_diy: AdaptiveArray<NikkiDIY>,
+
+  // 3.0 Update
+  #[serde(rename = "patternData")]
+  pub pattern_data: Option<IdMap<i64>>,
+
+  // 3.0 Update
+  #[serde(rename = "nikkiAttachmentData")]
+  pub nikki_attachment_data : Option<IdMap<HashMap<i32, HashMap<String, NikkiAttachmentData>>>>,
 
   #[serde(rename = "nikkiHidden")]
   pub nikki_hidden: bool,
@@ -493,6 +514,67 @@ pub struct PatternCreationExtCoreData{
 }
 
 
+#[derive(Serialize, Deserialize)]
+pub struct NikkiAttachmentData{
+  #[serde(rename = "BoneName")]
+  pub bone_name: String,
 
+  #[serde(rename = "RefBoneName")]
+  pub ref_bone_name: Option<String>,
 
+  #[serde(rename = "bEnableClothMatch")]
+  pub enable_cloth_match: bool,
 
+  #[serde(rename = "bHidden")]
+  pub hidden: bool,
+
+  #[serde(rename = "bPartiallyModified")]
+  pub partially_modified: bool,
+
+  #[serde(rename = "Offset")]
+  pub offset: AttachmentOffset,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AttachmentOffset{
+  #[serde(rename = "Translation")]
+  pub translation: AttachmentTranslation,
+
+  #[serde(rename = "Rotation")]
+  pub rotation: AttachmentRotation,
+
+  #[serde(rename = "Scale3D")]
+  pub scale: AttachmentScale,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AttachmentTranslation{
+  #[serde(rename = "X")]
+  pub x: f64,
+  #[serde(rename = "Y")]
+  pub y: f64,
+  #[serde(rename = "Z")]
+  pub z: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AttachmentRotation{
+  #[serde(rename = "X")]
+  pub x: f64,
+  #[serde(rename = "Y")]
+  pub y: f64,
+  #[serde(rename = "Z")]
+  pub z: f64,
+  #[serde(rename = "W")]
+  pub w: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct AttachmentScale{
+  #[serde(rename = "X")]
+  pub x: f64,
+  #[serde(rename = "Y")]
+  pub y: f64,
+  #[serde(rename = "Z")]
+  pub z: f64,
+}
