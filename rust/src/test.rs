@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use crate::ser;
+use crate::{de, ser};
 
 #[test]
 fn test_1(){
@@ -16,4 +16,26 @@ fn test_1(){
 
   let object_ser = ser::to_string_pretty(&object).unwrap();
   println!("{}", object_ser);
+}
+
+
+#[test]
+fn test_2(){
+  let test: HashMap<i32, String> = de::from_str("[:123:\"abc\",33:\"def\"]").unwrap();
+  println!("{:?}", test);
+
+  let test: HashMap<i32, String> = de::from_str("[\"aaa\", \"bbb\"]").unwrap();
+  println!("{:?}", test);
+
+  let test: HashMap<i32, String> = de::from_str("[]").unwrap();
+  println!("{:?}", test);
+
+  let test: Vec<i32> = de::from_str("{}").unwrap();
+  println!("{:?}", test);
+
+  let test: Vec<i32> = de::from_str("[-1]").unwrap();
+  println!("{:?}", test);
+
+  let test: Vec<i32> = de::from_str("[:]").unwrap();
+  println!("{:?}", test);
 }
