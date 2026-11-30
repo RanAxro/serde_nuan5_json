@@ -1,10 +1,11 @@
 use crate::error::{Error, ErrorCode};
-use std::fmt::{Display};
+use std::fmt::Display;
 use std::hint;
 use std::num::FpCategory;
 use delegate::delegate;
 use serde::{ser, Serialize};
 use serde::ser::Impossible;
+
 
 type Output = Vec<u8>;
 
@@ -218,8 +219,7 @@ where
   }
 
   #[inline]
-  fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
-    let _ = len;
+  fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
     self.formatter.begin_array(&mut self.output);
     Ok(Compound::new(self))
   }
@@ -245,14 +245,12 @@ where
   }
 
   #[inline]
-  fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
-    let _ = len;
+  fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
     Ok(Compound::new(self))
   }
 
   #[inline]
-  fn serialize_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeStruct, Self::Error>{
-    let _ = name;
+  fn serialize_struct(self, _name: &'static str, len: usize) -> Result<Self::SerializeStruct, Self::Error>{
     self.serialize_map(Some(len))
   }
 
@@ -276,12 +274,6 @@ where
     Ok(())
   }
 }
-
-
-
-
-
-
 
 
 
@@ -390,7 +382,6 @@ where
   }
 
   fn end(self) -> Result<Self::Ok, Self::Error>{
-    // ser::SerializeSeq::end(&self)?;
     self.ser.formatter.end_array(&mut self.ser.output);
     self.ser.formatter.end_object_value(&mut self.ser.output);
     self.ser.formatter.end_object(&mut self.ser.output);
@@ -643,8 +634,7 @@ where
     self.ser.serialize_str(v)
   }
 
-  fn serialize_bytes(self, v: &[u8]) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_bytes(self, _v: &[u8]) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
@@ -652,11 +642,10 @@ where
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_some<T>(self, value: &T) -> Result<Self::Ok, Self::Error>
+  fn serialize_some<T>(self, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    let _ = value;
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
@@ -664,78 +653,53 @@ where
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_unit_struct(self, name: &'static str) -> Result<Self::Ok, Self::Error>{
-    let _ = name;
+  fn serialize_unit_struct(self, _name: &'static str) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_unit_variant(self, name: &'static str, variant_index: u32, variant: &'static str) -> Result<Self::Ok, Self::Error>{
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
+  fn serialize_unit_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_newtype_struct<T>(self, name: &'static str, value: &T) -> Result<Self::Ok, Self::Error>
+  fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    let _ = name;
-    let _ = value;
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_newtype_variant<T>(self, name: &'static str, variant_index: u32, variant: &'static str, value: &T) -> Result<Self::Ok, Self::Error>
+  fn serialize_newtype_variant<T>(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
-    let _ = value;
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
-    let _ = len;
+  fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple, Self::Error>{
-    let _ = len;
+  fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_tuple_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeTupleStruct, Self::Error>{
-    let _ = name;
-    let _ = len;
+  fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeTupleStruct, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_tuple_variant(self, name: &'static str, variant_index: u32, variant: &'static str, len: usize) -> Result<Self::SerializeTupleVariant, Self::Error>{
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
-    let _ = len;
+  fn serialize_tuple_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeTupleVariant, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
-    let _ = len;
+  fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeStruct, Self::Error>{
-    let _ = name;
-    let _ = len;
+  fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
-  fn serialize_struct_variant(self, name: &'static str, variant_index: u32, variant: &'static str, len: usize) -> Result<Self::SerializeStructVariant, Self::Error>{
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
-    let _ = len;
+  fn serialize_struct_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeStructVariant, Self::Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 }
@@ -760,8 +724,7 @@ where
   type SerializeStruct = Impossible<Self::Ok, Self::Error>;
   type SerializeStructVariant = Impossible<Self::Ok, Self::Error>;
 
-  fn serialize_bool(self, v: bool) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_bool(self, _v: bool) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
@@ -780,28 +743,23 @@ where
     }
   }
 
-  fn serialize_f32(self, v: f32) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_f32(self, _v: f32) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_f64(self, v: f64) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_f64(self, _v: f64) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_char(self, v: char) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_char(self, _v: char) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_str(self, v: &str) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_str(self, _v: &str) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_bytes(self, v: &[u8]) -> Result<Self::Ok, Self::Error>{
-    let _ = v;
+  fn serialize_bytes(self, _v: &[u8]) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
@@ -809,11 +767,10 @@ where
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_some<T>(self, value: &T) -> Result<Self::Ok, Self::Error>
+  fn serialize_some<T>(self, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    let _ = value;
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
@@ -821,84 +778,56 @@ where
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_unit_struct(self, name: &'static str) -> Result<Self::Ok, Self::Error>{
-    let _ = name;
+  fn serialize_unit_struct(self, _name: &'static str) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_unit_variant(self, name: &'static str, variant_index: u32, variant: &'static str) -> Result<Self::Ok, Self::Error>{
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
+  fn serialize_unit_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str) -> Result<Self::Ok, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_newtype_struct<T>(self, name: &'static str, value: &T) -> Result<Self::Ok, Self::Error>
+  fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    let _ = name;
-    let _ = value;
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_newtype_variant<T>(self, name: &'static str, variant_index: u32, variant: &'static str, value: &T) -> Result<Self::Ok, Self::Error>
+  fn serialize_newtype_variant<T>(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
-    let _ = value;
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
-    let _ = len;
+  fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple, Self::Error>{
-    let _ = len;
+  fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_tuple_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeTupleStruct, Self::Error>{
-    let _ = name;
-    let _ = len;
+  fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeTupleStruct, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_tuple_variant(self, name: &'static str, variant_index: u32, variant: &'static str, len: usize) -> Result<Self::SerializeTupleVariant, Self::Error>{
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
-    let _ = len;
+  fn serialize_tuple_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeTupleVariant, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
-    let _ = len;
+  fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeStruct, Self::Error>{
-    let _ = name;
-    let _ = len;
+  fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 
-  fn serialize_struct_variant(self, name: &'static str, variant_index: u32, variant: &'static str, len: usize) -> Result<Self::SerializeStructVariant, Self::Error>{
-    let _ = name;
-    let _ = variant_index;
-    let _ = variant;
-    let _ = len;
+  fn serialize_struct_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeStructVariant, Self::Error>{
     Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
   }
 }
-
-
-
 
 
 
@@ -927,7 +856,7 @@ impl ser::Serializer for KeyKindProbe{
   type SerializeStruct = Impossible<KeyKind, Error>;
   type SerializeStructVariant = Impossible<KeyKind, Error>;
 
-  fn serialize_bool(self, _: bool) -> Result<KeyKind, Error>{
+  fn serialize_bool(self, _v: bool) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
   fn serialize_i8(self, v: i8) -> Result<KeyKind, Error>{
@@ -955,19 +884,19 @@ impl ser::Serializer for KeyKindProbe{
   fn serialize_u64(self, v: u64) -> Result<KeyKind, Error>{
     Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
   }
-  fn serialize_f32(self, _: f32) -> Result<KeyKind, Error>{
+  fn serialize_f32(self, _v: f32) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_f64(self, _: f64) -> Result<KeyKind, Error>{
+  fn serialize_f64(self, _v: f64) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_char(self, _: char) -> Result<KeyKind, Error>{
+  fn serialize_char(self, _v: char) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_str(self, _: &str) -> Result<KeyKind, Error>{
+  fn serialize_str(self, _v: &str) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_bytes(self, _: &[u8]) -> Result<KeyKind, Error>{
+  fn serialize_bytes(self, _v: &[u8]) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
   fn serialize_none(self) -> Result<KeyKind, Error>{
@@ -979,43 +908,40 @@ impl ser::Serializer for KeyKindProbe{
   fn serialize_unit(self) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_unit_struct(self, _: &'static str) -> Result<KeyKind, Error>{
+  fn serialize_unit_struct(self, _name: &'static str) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_unit_variant(self, _: &'static str, _: u32, _: &'static str) -> Result<KeyKind, Error>{
+  fn serialize_unit_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _: &'static str, v: &T) -> Result<KeyKind, Error>{
-    v.serialize(self)
+  fn serialize_newtype_struct<T: ?Sized + Serialize>(self, _name: &'static str, value: &T) -> Result<KeyKind, Error>{
+    value.serialize(self)
   }
-  fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _: &'static str, _: u32, _: &'static str, _: &T) -> Result<KeyKind, Error>{
+  fn serialize_newtype_variant<T: ?Sized + Serialize>(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _value: &T) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Error>{
+  fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
-  fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Error>{
+  fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
-  fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Self::SerializeTupleStruct, Error>{
+  fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeTupleStruct, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
-  fn serialize_tuple_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Self::SerializeTupleVariant, Error>{
+  fn serialize_tuple_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeTupleVariant, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
-  fn serialize_map  (self, _: Option<usize>) -> Result<Self::SerializeMap, Error>{
+  fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
-  fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self::SerializeStruct, Error>{
+  fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
-  fn serialize_struct_variant(self, _: &'static str, _: u32, _: &'static str, _: usize) -> Result<Self::SerializeStructVariant, Error>{
+  fn serialize_struct_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeStructVariant, Error>{
     Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 }
-
-
-
 
 
 
