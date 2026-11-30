@@ -74,7 +74,7 @@ pub enum ErrorCode {
   UnexpectedEndOfHexEscape,
 
   // ===== 键相关错误 =====
-  KeyMustBeAString,
+  KeyMustBeAStringOrANumber,
   FloatKeyMustBeFinite,
   IdMapKeyMustBeAnInteger,
   ExpectedNumericKey,

@@ -1144,7 +1144,7 @@ impl<'a> Deserializer<'a>{
       if frame == b'{' {
         match self.parse_whitespace(){
           Some(b'"') => self.discard(),
-          Some(_) => return Err(self.peek_error(ErrorCode::KeyMustBeAString)),
+          Some(_) => return Err(self.peek_error(ErrorCode::KeyMustBeAStringOrANumber)),
           None => return Err(self.peek_error(ErrorCode::EofWhileParsingObject)),
         }
         self.ignore_str()?;
@@ -1816,14 +1816,14 @@ impl<'de, 'a> de::MapAccess<'de> for MapAccess<'de, 'a>{
         if peek == b'"' {
           Ok(true)
         }else{
-          Err(map.de.peek_error(ErrorCode::KeyMustBeAString))
+          Err(map.de.peek_error(ErrorCode::KeyMustBeAStringOrANumber))
         }
       } else if peek == b',' {
         map.de.discard();
         match map.de.parse_whitespace(){
           Some(b'"') => Ok(true),
           Some(b'}') => Err(map.de.peek_error(ErrorCode::TrailingComma)),
-          Some(_) => Err(map.de.peek_error(ErrorCode::KeyMustBeAString)),
+          Some(_) => Err(map.de.peek_error(ErrorCode::KeyMustBeAStringOrANumber)),
           None => Err(map.de.peek_error(ErrorCode::EofWhileParsingValue)),
         }
       }else{
