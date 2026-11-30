@@ -1,6 +1,5 @@
-
-mod error;
-mod ser;
-mod de;
-mod ext_type;
+pub mod error;
+pub mod ext_type;
+pub mod ser;
+pub mod de;
 mod test;
