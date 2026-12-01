@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { serialize } from "../src/ser";
+import { SerDeError, SerDeErrorCode } from "../src/error";
 
 describe("serialize", () => {
   it.each([
@@ -50,6 +51,6 @@ describe("serialize", () => {
   it("rejects unsupported Map keys", () => {
     const input = new Map<unknown, string>([[true, "invalid"]]);
 
-    expect(() => serialize(input)).toThrow("KeyMustBeAStringOrANumber");
+    expect(() => serialize(input)).toThrow(SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber));
   });
 });

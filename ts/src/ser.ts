@@ -1,3 +1,4 @@
+import { SerDeError, SerDeErrorCode } from "./error";
 import { KeyKind, SerializeMap, SerializeSeq, Serializer } from "./ser_base";
 
 const objectToString = Object.prototype.toString
@@ -127,7 +128,7 @@ class Nuan5JsonSerializer extends Serializer{
     if(Array.isArray(value)){
       return this.serializeAnyArray(value);
     }
-    
+
     const getTypeValue = getType(value);
     if(getTypeValue === "set"){
       return this.serializeAnySet(value);
@@ -284,11 +285,11 @@ class MapKeySerializer extends Serializer{
     }else if(typeof value === "string"){
       this.serializeString(value);
     }else{
-      throw new Error("KeyMustBeAStringOrANumber");
+      throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
     }
   }
-  override serializeBool(value: boolean): void{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeBool(_value: boolean): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
   override serializeNumber(value: number): void{
     this.ser.serializeString(value + "");
@@ -300,13 +301,13 @@ class MapKeySerializer extends Serializer{
     this.ser.serializeString(value);
   }
   override serializeNone(): void{
-    throw new Error("KeyMustBeAStringOrANumber");
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
-  override serializeSeq(len: number): SerializeSeq{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeSeq(_len: number): SerializeSeq{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
-  override serializeMap(len: number, keyKind: KeyKind): SerializeMap{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeMap(_len: number, _keyKind: KeyKind): SerializeMap{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
 }
 
@@ -324,11 +325,11 @@ class IdMapKeySerializer extends Serializer{
     }else if(typeof value === "bigint"){
       this.serializeBigint(value);
     }else{
-      throw new Error("KeyMustBeAStringOrANumber");
+      throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
     }
   }
-  override serializeBool(value: boolean): void{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeBool(_value: boolean): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
   override serializeNumber(value: number): void{
     this.ser.serializeNumber(value);
@@ -336,17 +337,17 @@ class IdMapKeySerializer extends Serializer{
   override serializeBigint(value: bigint): void{
     this.ser.serializeBigint(value);
   }
-  override serializeString(value: string): void{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeString(_value: string): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
   override serializeNone(): void{
-    throw new Error("KeyMustBeAStringOrANumber");
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
-  override serializeSeq(len: number): SerializeSeq{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeSeq(_len: number): SerializeSeq{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
-  override serializeMap(len: number, keyKind: KeyKind): SerializeMap{
-    throw new Error("KeyMustBeAStringOrANumber");
+  override serializeMap(_len: number, _keyKind: KeyKind): SerializeMap{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
 }
 
