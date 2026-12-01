@@ -169,3 +169,113 @@ abstract class Formatter{
     return buf + fragment;
   }
 }
+
+class CompactFormatter extends Formatter{
+
+}
+
+class PrettyFormatter extends Formatter{
+  protected currentIndent: number;
+  protected hasValue: boolean;
+  protected indent: string;
+
+  constructor(indent: string = "  "){
+    super();
+    this.currentIndent = 0;
+    this.hasValue = false;
+    this.indent = indent;
+  }
+
+  /* @inline */
+  private writeIndent(buf: string): string{
+    let depth = this.currentIndent;
+    while(depth-- > 0){
+      buf += this.indent;
+    }
+    return buf;
+  }
+
+  /* @inline */
+  override beginArray(buf: string): string{
+    this.currentIndent += 1;
+    this.hasValue = false;
+    return buf + "[";
+  }
+  /* @inline */
+  override endArray(buf: string): string{
+    this.currentIndent -= 1;
+    if(this.hasValue){
+      buf += "\n";
+      buf = this.writeIndent(buf);
+    }
+    return buf + "]";
+  }
+  /* @inline */
+  override beginArrayValue(buf: string, first: boolean): string{
+    buf += (first ? "\n" : ",\n");
+    return this.writeIndent(buf);
+  }
+  /* @inline */
+  override endArrayValue(buf: string): string{
+    this.hasValue = true;
+    return buf;
+  }
+  /* @inline */
+  override beginObject(buf: string): string{
+    this.currentIndent += 1;
+    this.hasValue = false;
+    return buf + "{";
+  }
+  /* @inline */
+  override endObject(buf: string): string{
+    this.currentIndent -= 1;
+    if(this.hasValue){
+      buf += "\n";
+      buf = this.writeIndent(buf);
+    }
+    return buf + "}";
+  }
+  /* @inline */
+  override beginObjectKey(buf: string, first: boolean): string{
+    buf += (first ? "\n" : ",\n");
+    return this.writeIndent(buf);
+  }
+  /* @inline */
+  override beginObjectValue(buf: string): string{
+    return buf + ": ";
+  }
+  /* @inline */
+  override endObjectValue(buf: string): string{
+    this.hasValue = true;
+    return buf;
+  }
+  /* @inline */
+  override beginIdMap(buf: string): string{
+    this.currentIndent += 1;
+    this.hasValue = false;
+    return buf + "[:";
+  }
+  /* @inline */
+  override endIdMap(buf: string): string{
+    this.currentIndent -= 1;
+    if(this.hasValue){
+      buf += "\n";
+      buf = this.writeIndent(buf);
+    }
+    return buf + "]";
+  }
+  /* @inline */
+  override beginIdMapKey(buf: string, first: boolean): string{
+    buf += (first ? "\n" : ",\n");
+    return this.writeIndent(buf);
+  }
+  /* @inline */
+  override beginIdMapValue(buf: string): string{
+    return buf + ": ";
+  }
+  /* @inline */
+  override endIdMapValue(buf: string): string{
+    this.hasValue = true;
+    return buf;
+  }
+}
