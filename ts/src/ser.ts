@@ -9,44 +9,83 @@ function getType(value: unknown): string{
 
 class Nuan5JsonSerializer extends Serializer{
   output: string;
+  arrayThreshold: number;
   readonly formatter: Formatter;
 
-  constructor(formatter: Formatter){
+  constructor(formatter: Formatter, arrayThreshold: number = 10){
     super();
     this.output = "";
+    this.arrayThreshold = arrayThreshold;
     this.formatter = formatter;
   }
 
-  override serializeAny(value: any): void{
-    if(typeof value === "boolean"){
-      this.serializeBool(value);
-    }else if(typeof value === "number"){
-      if(Number.isFinite(value)){
-        this.serializeNumber(value);
-      }else{
-        this.serializeNone();
-      }
-    }else if(typeof value === "bigint"){
-      this.serializeBigint(value);
-    }else if(typeof value === "string"){
-      this.serializeString(value);
-    }else if(value === null || value === undefined){
+  /* @inline */
+  serializeAnyBool(value: boolean): void{
+    this.serializeBool(value);
+  }
+  /* @inline */
+  serializeAnyNumber(value: number): void{
+    if(Number.isFinite(value)){
+      this.serializeNumber(value);
+    }else{
       this.serializeNone();
-    }else if(Array.isArray(value)){
-      const serializeSeq = this.serializeSeq(value.length);
-      for(let i = 0; i < value.length; i++){
-        serializeSeq.serializeElement(value[i]);
+    }
+  }
+  /* @inline */
+  serializeAnyBigint(value: bigint): void{
+    this.serializeBigint(value);
+  }
+  /* @inline */
+  serializeAnyString(value: string): void{
+    this.serializeString(value);
+  }
+  /* @inline */
+  serializeAnyNone(): void{
+    this.serializeNone();
+  }
+  /* @inline */
+  serializeAnyArray(value: Array<any>): void{
+    const serializeSeq = this.serializeSeq(value.length);
+    for(let i = 0; i < value.length; i++){
+      serializeSeq.serializeElement(value[i]);
+    }
+    serializeSeq.end();
+  }
+  /* @inline */
+  serializeAnySet(value: Set<any>): void{
+    const serializeSeq = this.serializeSeq(value.size);
+    for(const item of value){
+      serializeSeq.serializeElement(item);
+    }
+    serializeSeq.end();
+  }
+  /* @inline */
+  serializeAnyMap(value: Map<any, any>): void{
+    let keyKind = KeyKind.PosInt;
+    let toSeq = true;
+    let max = 0;
+    for(const key of value.keys()){
+      if(Number.isInteger(key) && key > 0){
+        if(toSeq && key > this.arrayThreshold){
+          toSeq = false;
+        }
+        if(key > max){
+          max = key;
+        }
+        continue;
+      }
+      keyKind = KeyKind.Other;
+      toSeq = false;
+      break;
+    }
+
+    if(toSeq){
+      const serializeSeq = this.serializeSeq(max);
+      for(let i = 0; i < max; i++){
+        serializeSeq.serializeElement(value.get(i + 1));
       }
       serializeSeq.end();
-    }else if(getType(value) === "map"){
-      let keyKind = KeyKind.PosInt;
-      for(const key of value.keys()){
-        if(Number.isInteger(key) && key > 0){
-          continue;
-        }
-        keyKind = KeyKind.Other;
-        break;
-      }
+    }else{
       const serializeMap = this.serializeMap(value.size, keyKind);
       for(const entry of value){
         serializeMap.serializeEntry(entry[0], entry[1]);
@@ -54,35 +93,86 @@ class Nuan5JsonSerializer extends Serializer{
       serializeMap.end();
     }
   }
+  /* @inline */
+  serializeAnyObject(value: object): void{
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    const len = keys.length;
+    const serializeMap = this.serializeMap(len, KeyKind.Other);
+    for(let i = 0; i < len; i++){
+      const key = keys[i]!;
+      serializeMap.serializeEntry(key, record[key]);
+    }
+    serializeMap.end();
+  }
+
+  override serializeAny(value: any): void{
+    if(value === null || value === undefined){
+      return this.serializeAnyNone();
+    }
+
+    const typeofValue = typeof value;
+    if(typeofValue === "boolean"){
+      return this.serializeAnyBool(value);
+    }
+    if(typeofValue === "number"){
+      return this.serializeAnyNumber(value);
+    }
+    if(typeofValue === "bigint"){
+      return this.serializeAnyBigint(value);
+    }
+    if(typeofValue === "string"){
+      return this.serializeAnyString(value);
+    }
+    if(Array.isArray(value)){
+      return this.serializeAnyArray(value);
+    }
+    
+    const getTypeValue = getType(value);
+    if(getTypeValue === "set"){
+      return this.serializeAnySet(value);
+    }
+    if(getTypeValue === "map"){
+      return this.serializeAnyMap(value);
+    }
+    return this.serializeAnyObject(value);
+  }
+  /* @inline */
   override serializeBool(value: boolean): void{
     this.output = this.formatter.writeBool(this.output, value);
   }
+  /* @inline */
   override serializeNumber(value: number): void{
     this.output = this.formatter.writeNumber(this.output, value);
   }
+  /* @inline */
   override serializeBigint(value: bigint): void{
     this.output = this.formatter.writeBigint(this.output, value);
   }
+  /* @inline */
   override serializeString(value: string): void{
     this.output = this.formatter.writeString(this.output, value);
   }
+  /* @inline */
   override serializeNone(): void{
     this.output = this.formatter.writeNull(this.output);
   }
+  /* @inline */
   override serializeSeq(len: number): SerializeSeq{
-    this.output = this.formatter.beginArray(this.output);
-    return new Nuan5JsonSerializeSeq(this);
+    this.output = this.formatter.beginArray(this.output, len);
+    return new Nuan5JsonSerializeSeq(this, len);
   }
+  /* @inline */
   override serializeMap(len: number, keyKind: KeyKind): SerializeMap{
     switch(keyKind){
       case KeyKind.PosInt:
-        this.output = this.formatter.beginIdMap(this.output);
+        this.output = this.formatter.beginIdMap(this.output, len);
         break;
       case KeyKind.Other:
         this.output = this.formatter.beginObject(this.output);
         break;
     }
-    return new Nuan5JsonSerializeMap(this, keyKind);
+    return new Nuan5JsonSerializeMap(this, len, keyKind);
   }
 }
 
@@ -93,13 +183,15 @@ const enum State{
 }
 
 class Nuan5JsonSerializeSeq extends SerializeSeq{
-  ser: Nuan5JsonSerializer;
-  state: State;
+  readonly ser: Nuan5JsonSerializer;
+  protected state: State;
+  readonly len: number;
 
-  constructor(ser: Nuan5JsonSerializer){
+  constructor(ser: Nuan5JsonSerializer, len: number){
     super();
     this.ser = ser;
     this.state = State.First;
+    this.len = len;
   }
 
   override serializeElement(value: any): void{
@@ -110,19 +202,21 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
   }
 
   override end(): void{
-    this.ser.output = this.ser.formatter.endArray(this.ser.output);
+    this.ser.output = this.ser.formatter.endArray(this.ser.output, this.len);
   }
 }
 
 class Nuan5JsonSerializeMap extends SerializeMap{
-  ser: Nuan5JsonSerializer;
-  state: State;
-  keyKind: KeyKind;
+  readonly ser: Nuan5JsonSerializer;
+  protected state: State;
+  readonly len: number;
+  readonly keyKind: KeyKind;
 
-  constructor(ser: Nuan5JsonSerializer, keyKind: KeyKind){
+  constructor(ser: Nuan5JsonSerializer, len: number, keyKind: KeyKind){
     super();
     this.ser = ser;
     this.state = State.First;
+    this.len = len;
     this.keyKind = keyKind;
   }
 
@@ -165,7 +259,7 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   override end(): void{
     switch(this.keyKind){
       case KeyKind.PosInt:
-        this.ser.output = this.ser.formatter.endIdMap(this.ser.output);
+        this.ser.output = this.ser.formatter.endIdMap(this.ser.output, this.len);
         break;
       case KeyKind.Other:
         this.ser.output = this.ser.formatter.endObject(this.ser.output);
@@ -359,12 +453,12 @@ abstract class Formatter{
     }
   }
   /* @inline */
-  beginArray(buf: string): string{
-    return buf + "[";
+  beginArray(buf: string, len: number): string{
+    return buf + (len === 0 ? "{" : "[");
   }
   /* @inline */
-  endArray(buf: string): string{
-    return buf + "]";
+  endArray(buf: string, len: number): string{
+    return buf + (len === 0 ? "}" : "]");
   }
   /* @inline */
   beginArrayValue(buf: string, first: boolean): string{
@@ -399,12 +493,12 @@ abstract class Formatter{
     return buf;
   }
   /* @inline */
-  beginIdMap(buf: string): string{
-    return buf + "[:";
+  beginIdMap(buf: string, len: number): string{
+    return buf + (len === 0 ? "{" : "[:");
   }
   /* @inline */
-  endIdMap(buf: string): string{
-    return buf + "]";
+  endIdMap(buf: string, len: number): string{
+    return buf + (len === 0 ? "}" : "]");
   }
   /* @inline */
   beginIdMapKey(buf: string, first: boolean): string{
@@ -536,4 +630,19 @@ class PrettyFormatter extends Formatter{
     this.hasValue = true;
     return buf;
   }
+}
+
+/// for test
+export interface SerializeOptions{
+  pretty?: boolean;
+  indent?: string;
+}
+
+export function serialize(value: unknown, options: SerializeOptions = {}): string{
+  const formatter = options.pretty
+    ? new PrettyFormatter(options.indent ?? "  ")
+    : new CompactFormatter();
+  const serializer = new Nuan5JsonSerializer(formatter);
+  serializer.serializeAny(value);
+  return serializer.output;
 }

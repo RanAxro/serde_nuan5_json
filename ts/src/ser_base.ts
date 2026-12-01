@@ -6,12 +6,19 @@ export enum KeyKind{
 
 export abstract class Serializer{
   abstract serializeAny(value: any): void;
+  /* @inline */
   abstract serializeBool(value: boolean): void;
+  /* @inline */
   abstract serializeNumber(value: number): void;
+  /* @inline */
   abstract serializeBigint(value: bigint): void;
+  /* @inline */
   abstract serializeString(value: string): void;
+  /* @inline */
   abstract serializeNone(): void;
+  /* @inline */
   abstract serializeSeq(len: number): SerializeSeq;
+  /* @inline */
   abstract serializeMap(len: number, keyKind: KeyKind): SerializeMap;
 }
 

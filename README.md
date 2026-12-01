@@ -1,5 +1,5 @@
 # serde_nuan5_json
-### Serialization and deserialization of an Infinite Nikki type of JSON extended format
+### Serialization and deserialization of an Infinity Nikki type of JSON extended format
 
 ---
 
@@ -16,7 +16,7 @@ It starts with `[:` and ends with `]`, containing several key-value pairs separa
   ]
   ```
 
-* An empty Array will always be serialized as `{}`.
+* An empty `Array` or `IdMap` will always be serialized as `{}`.
 * Definition: `s: unsigned int`  
   And: The maximum value of the keys `max`
 
