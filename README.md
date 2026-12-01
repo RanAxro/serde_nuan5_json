@@ -43,3 +43,4 @@ It starts with `[:` and ends with `]`, containing several key-value pairs separa
 This repo provides serialization and deserialization tools for the nuan5json in several languages.
 
 * [rust](rust/README.md)
+* [typescript](ts/README.md)
