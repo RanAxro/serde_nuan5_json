@@ -216,7 +216,7 @@ class Nuan5JsonDeserializer extends Deserializer{
     }
     throw this.peekError(SerDeErrorCode.ExpectedColon);
   }
-  parseIdMapColon(): void{
+  parseNumericMapColon(): void{
     this.parseObjectColon();
   }
   endArray(): void{
@@ -248,10 +248,10 @@ class Nuan5JsonDeserializer extends Deserializer{
     }
     throw this.peekError(SerDeErrorCode.TrailingCharacters);
   }
-  endIdMap(): void{
+  endNumericMap(): void{
     const c = this.parseWhitespace();
     if(c === null){
-      throw this.peekError(SerDeErrorCode.EofWhileParsingIdMap);
+      throw this.peekError(SerDeErrorCode.EofWhileParsingNumericMap);
     }
     if(c === Char.CloseBracket){
       return this.discard();
@@ -292,9 +292,9 @@ class Nuan5JsonDeserializer extends Deserializer{
       if(cc === Char.COLON){
         this.discard();
         const ret = this.checkRecursion(() => {
-          return visitor.visitMap(new Nuan5JsonMapAccess(this, TableKind.IdMap));
+          return visitor.visitMap(new Nuan5JsonMapAccess(this, TableKind.NumericMap));
         });
-        this.endIdMap();
+        this.endNumericMap();
         return ret;
       }else{
         const ret = this.checkRecursion(() => {
@@ -359,9 +359,9 @@ class Nuan5JsonDeserializer extends Deserializer{
       if(cc === Char.COLON){
         this.discard();
         const ret = this.checkRecursion<T>(() => {
-          return visitor.visitSeq(new Nuan5JsonSeqAccess(this, TableKind.IdMap));
+          return visitor.visitSeq(new Nuan5JsonSeqAccess(this, TableKind.NumericMap));
         });
-        this.endIdMap();
+        this.endNumericMap();
         return ret;
       }else{
         const ret = this.checkRecursion<T>(() => {
@@ -388,9 +388,9 @@ class Nuan5JsonDeserializer extends Deserializer{
       if(cc === Char.COLON){
         this.discard();
         const ret = this.checkRecursion(() => {
-          return visitor.visitMap(new Nuan5JsonMapAccess(this, TableKind.IdMap));
+          return visitor.visitMap(new Nuan5JsonMapAccess(this, TableKind.NumericMap));
         });
-        this.endIdMap();
+        this.endNumericMap();
         return ret;
       }else{
         const ret = this.checkRecursion(() => {
@@ -427,12 +427,12 @@ class Nuan5JsonDeserializer extends Deserializer{
 enum TableKind{
   Array,
   Object,
-  IdMap,
+  NumericMap,
 }
 const tableKindCloseToken: Record<TableKind, number> = {
   [TableKind.Array]: Char.CloseBracket,
   [TableKind.Object]: Char.CloseBrace,
-  [TableKind.IdMap]: Char.CloseBracket,
+  [TableKind.NumericMap]: Char.CloseBracket,
 }
 
 
@@ -495,7 +495,7 @@ class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
           if(cc === Char.Quote) return true;
           if(cc === Char.CloseBrace) throw this.de.peekError(SerDeErrorCode.TrailingComma);
           throw this.de.peekError(SerDeErrorCode.KeyMustBeAStringOrANumber);
-        case TableKind.IdMap:
+        case TableKind.NumericMap:
           if(cc < 128 && isNumChar[cc]) return true;
           if(cc === Char.CloseBracket) throw this.de.peekError(SerDeErrorCode.TrailingComma);
           throw this.de.peekError(SerDeErrorCode.KeyMustBeAStringOrANumber);
@@ -507,8 +507,8 @@ class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
     switch(this.kind){
       case TableKind.Object:
         this.de.parseObjectColon();
-      case TableKind.IdMap:
-        this.de.parseIdMapColon();
+      case TableKind.NumericMap:
+        this.de.parseNumericMapColon();
     }
   }
 }
@@ -553,7 +553,7 @@ class AnyVisitor extends Visitor<any, Nuan5JsonDeserializer>{
         }
         return m;
       case TableKind.Object:
-      case TableKind.IdMap:
+      case TableKind.NumericMap:
     }
   }
 }

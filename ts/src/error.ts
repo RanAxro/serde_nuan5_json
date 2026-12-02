@@ -15,7 +15,6 @@ export enum SerDeErrorCode{
 
   KeyMustBeAStringOrANumber,
   FloatKeyMustBeFinite,
-  IdMapKeyMustBeAnInteger,
   ExpectedNumericKey,
 
   EofWhileParsingObject,
@@ -23,7 +22,7 @@ export enum SerDeErrorCode{
   ExpectedColonAtStart,
   ExpectedObjectCommaOrEnd,
   TrailingComma,
-  EofWhileParsingIdMap,
+  EofWhileParsingNumericMap,
 
   EofWhileParsingArray,
   ExpectedArrayCommaOrEnd,
