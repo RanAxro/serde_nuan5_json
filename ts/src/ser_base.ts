@@ -1,10 +1,4 @@
-
-export enum KeyKind{
-  PosInt,
-  Other,
-}
-
-export abstract class Serializer{
+export abstract class Serializer<S = undefined, M = undefined>{
   abstract serializeAny(value: any): void;
   /* @inline */
   abstract serializeBool(value: boolean): void;
@@ -17,9 +11,9 @@ export abstract class Serializer{
   /* @inline */
   abstract serializeNone(): void;
   /* @inline */
-  abstract serializeSeq(len: number): SerializeSeq;
+  abstract serializeSeq(len: number, context: S): SerializeSeq;
   /* @inline */
-  abstract serializeMap(len: number, keyKind: KeyKind): SerializeMap;
+  abstract serializeMap(len: number, context: M): SerializeMap;
 }
 
 export abstract class SerializeSeq{
