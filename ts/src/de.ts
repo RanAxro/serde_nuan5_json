@@ -83,18 +83,18 @@ isNumberChar[Char.E] = 1;
 
 
 
-class Nuan5JsonDeserializer extends Deserializer{
+export class Nuan5JsonDeserializer extends Deserializer{
   readonly input: string;
   protected readonly length: number;
   protected index: number;
-  protected remaining_depth: number;
+  protected remainingDepth: number;
 
-  constructor(input: string, remaining_depth: number = 128){
+  constructor(input: string, remainingDepth: number = 128){
     super();
     this.input = input;
     this.length = input.length;
     this.index = 0;
-    this.remaining_depth = remaining_depth;
+    this.remainingDepth = remainingDepth;
   }
 
   // error
@@ -597,12 +597,12 @@ class Nuan5JsonDeserializer extends Deserializer{
 
   /* @inline */
   checkRecursion<T>(fn: () => T): T{
-    this.remaining_depth -= 1;
-    if(this.remaining_depth === 0){
+    this.remainingDepth -= 1;
+    if(this.remainingDepth === 0){
       throw this.peekError(SerDeErrorCode.RecursionLimitExceeded);
     }
     const ret = fn();
-    this.remaining_depth += 1;
+    this.remainingDepth += 1;
     return ret;
   }
 }
@@ -698,7 +698,7 @@ class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
 }
 
 
-class AnyVisitor extends Visitor<any, Nuan5JsonDeserializer>{
+export class AnyVisitor extends Visitor<any, Nuan5JsonDeserializer>{
   override visitBool(value: boolean): any{
     return value;
   }
@@ -757,12 +757,4 @@ class AnyVisitor extends Visitor<any, Nuan5JsonDeserializer>{
       }  
     }
   }
-}
-
-
-
-// for test
-export function nuan5jsonDecode(json: string): any{
-  const de = new Nuan5JsonDeserializer(json);
-  return de.deserializeAny(new AnyVisitor());
 }

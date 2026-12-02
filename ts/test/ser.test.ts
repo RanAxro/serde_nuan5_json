@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { serialize } from "../src/ser";
+import { Nuan5Json } from "../src/nuan5json";
 import { SerDeError, SerDeErrorCode } from "../src/error";
 
 describe("serialize", () => {
@@ -14,25 +14,25 @@ describe("serialize", () => {
     { name: "non-finite number", input: Number.NaN, expected: "null" },
     { name: "array", input: [1, "two", false, null], expected: '[1,"two",false,null]' },
   ])("serializes $name", ({ input, expected }) => {
-    expect(serialize(input)).toBe(expected);
+    expect(Nuan5Json.serialize(input)).toBe(expected);
   });
 
-  it("serializes a positive-integer Map as an IdMap with numeric keys", () => {
+  it("serializes a positive-integer Map as an NumericMap with numeric keys", () => {
     const input = new Map<number, string>([
       [22, "v2"],
       [4, "v6"],
     ]);
 
-    expect(serialize(input)).toBe('[:22:"v2",4:"v6"]');
+    expect(Nuan5Json.serialize(input)).toBe('[:22:"v2",4:"v6"]');
   });
 
-  it("serializes IdMap as Array", () => {
+  it("serializes NumericMap as Array", () => {
     const input = new Map<number, string>([
       [6, "v6"],
       [2, "v2"],
     ]);
 
-    expect(serialize(input)).toBe('[null,"v2",null,null,null,"v6"]');
+    expect(Nuan5Json.serialize(input)).toBe('[null,"v2",null,null,null,"v6"]');
   });
 
   it("serializes a Map with other keys as an object", () => {
@@ -41,16 +41,16 @@ describe("serialize", () => {
       ["mp", 50],
     ]);
 
-    expect(serialize(input)).toBe('{"hp":100,"mp":50}');
+    expect(Nuan5Json.serialize(input)).toBe('{"hp":100,"mp":50}');
   });
 
   it("pretty-prints with a configurable indentation", () => {
-    expect(serialize([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
+    expect(Nuan5Json.serialize([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
   });
 
   it("rejects unsupported Map keys", () => {
     const input = new Map<unknown, string>([[true, "invalid"]]);
 
-    expect(() => serialize(input)).toThrow(SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber));
+    expect(() => Nuan5Json.serialize(input)).toThrow(SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber));
   });
 });

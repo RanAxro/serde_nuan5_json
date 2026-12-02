@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { nuan5jsonDecode } from "../src/de";
+import { Nuan5Json } from "../src/nuan5json";
 
 describe("deserialize", () => {
   it("deserialize array", () => {
     const input = "[null, true, false]";
     const test = [null, true, false];
 
-    expect(nuan5jsonDecode(input)).toEqual(test);
+    expect(Nuan5Json.deserialize(input)).toEqual(test);
   });
 
   it("deserialize array", () => {
@@ -18,6 +18,6 @@ describe("deserialize", () => {
       [-38e17, "ass"],
     ]);
 
-    expect(nuan5jsonDecode(input)).toEqual(test);
+    expect(Nuan5Json.deserialize(input)).toEqual(test);
   });
 });

@@ -6,13 +6,13 @@ function getType(value: unknown): string{
   return objectToString.call(value).slice(8, -1).toLowerCase();
 }
 
-enum NumericMapFeature{
+export enum NumericMapFeature{
   None,
   OnlySparseArray,
   All,
 }
 
-class Nuan5JsonSerializer extends Serializer<undefined, MapKind>{
+export class Nuan5JsonSerializer extends Serializer<undefined, MapKind>{
   output: string;
   numericMapFeature: NumericMapFeature;
   sparseThreshold: number;
@@ -447,7 +447,7 @@ const CharEscape = {
 
 
 
-abstract class Formatter{
+export abstract class Formatter{
   /* @inline */
   writeNull(buf: string): string{
     return buf + "null";
@@ -577,11 +577,11 @@ abstract class Formatter{
   }
 }
 
-class CompactFormatter extends Formatter{
+export class CompactFormatter extends Formatter{
 
 }
 
-class PrettyFormatter extends Formatter{
+export class PrettyFormatter extends Formatter{
   protected currentIndent: number;
   protected hasValue: boolean;
   protected indent: string;
@@ -685,19 +685,4 @@ class PrettyFormatter extends Formatter{
     this.hasValue = true;
     return buf;
   }
-}
-
-/// for test
-export interface SerializeOptions{
-  pretty?: boolean;
-  indent?: string;
-}
-
-export function serialize(value: unknown, options: SerializeOptions = {}): string{
-  const formatter = options.pretty
-    ? new PrettyFormatter(options.indent ?? "  ")
-    : new CompactFormatter();
-  const serializer = new Nuan5JsonSerializer(formatter);
-  serializer.serializeAny(value);
-  return serializer.output;
 }
