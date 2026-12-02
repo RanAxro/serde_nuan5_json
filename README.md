@@ -4,25 +4,37 @@
 ---
 
 ## Features
-* A new type is introduced on top of the JSON format, with the form  
-` [: 10008: false, 20001: true] `  
-It starts with `[:` and ends with `]`, containing several key-value pairs separated by commas, where the key is of **positive integer** type. This format is called **IdMap**, and this JSON extension format is called **nuan5json**.
+* A new type has been introduced above the JSON format. This format starts with `[:` and ends with `]`, containing multiple key-value pairs separated by commas, where the keys are of the **number** type. This format is called **NumericMap (or NumericKeyedMap)**. When the keys are of the **positive integer** type, this format will degenerate into **SparseArray**. And this JSON extension format is called **nuan5json**.
 
-  for instance:
+  For instance:
+
+  Numeric:
   ```json
   [:
-    1001: "value1",
-    1002: "value2"
+    11: "value1",
+    0: "value2",
+    -7: "value3",
+    3.14: "value4",
+    2e3: "value5",
+    -4E-5: "value6"
+  ]
+  ```
+  SparseArray:
+  ```json
+  [:
+    1: "value1",
+    2: "value2",
+    40: "value3"
   ]
   ```
 
-* An empty `Array` or `IdMap` will always be serialized as `{}`.
+* An empty `Array` or `Numeric` will always be serialized as `{}`.
 * Definition: `s: unsigned int`  
-  And: The maximum value of the keys `max`
+  And: The maximum value of the Numeric's keys `max`
 
   The default value of the `s` in Infinity Nikki is `10`. In most cases, they use this value.
 
-  if `max <= s`. `IdMap A` will actually be serialized as `Array B`
+  if `max <= s`. `Numeric A` will actually be serialized as `Array B`
 
   The value of `A[i]` will be filled into `B[i-1]`, and finally, the empty space in `B` will be filled with `null`.
   ```json
