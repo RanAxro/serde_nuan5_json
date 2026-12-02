@@ -9,4 +9,15 @@ describe("deserialize", () => {
 
     expect(nuan5jsonDecode(input)).toEqual(test);
   });
+
+  it("deserialize array", () => {
+    const input = "[  : 12   :3,45:true  , -38e17:    \"ass\"]";
+    const test = new Map<number, any>([
+      [12, 3],
+      [45, true],
+      [-38e17, "ass"],
+    ]);
+
+    expect(nuan5jsonDecode(input)).toEqual(test);
+  });
 });
