@@ -2,8 +2,8 @@ import { NumericMapFeature, PrettyFormatter, CompactFormatter, Nuan5JsonSerializ
 import { Nuan5JsonDeserializer, AnyVisitor } from "./de";
 
 export namespace Nuan5Json{
-  const compactFormatter = new CompactFormatter();
-  const visitor = new AnyVisitor();
+  const COMPACTFORMATTER = new CompactFormatter();
+  const ANYVISITOR = new AnyVisitor();
 
   export interface SerializeOptions{
     pretty?: boolean;
@@ -15,7 +15,7 @@ export namespace Nuan5Json{
   export function serialize(value: unknown, options: SerializeOptions = {}): string{
     const formatter = options.pretty
       ? new PrettyFormatter(options.indent ?? "  ")
-      : compactFormatter;
+      : COMPACTFORMATTER;
     const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseThreshold);
     serializer.serializeAny(value);
     return serializer.output;
@@ -27,6 +27,6 @@ export namespace Nuan5Json{
 
   export function deserialize(value: string, options: DeserializeOptions = {}): unknown{
     const de = new Nuan5JsonDeserializer(value, options.remainingDepth);
-    return de.deserializeAny(visitor);
+    return de.deserializeAny(ANYVISITOR);
   }
 }

@@ -1,9 +1,9 @@
 import { SerDeError, SerDeErrorCode } from "./error";
 import { SerializeMap, SerializeSeq, Serializer } from "./ser_base";
 
-const objectToString = Object.prototype.toString
+const OBJECTTOSTRING = Object.prototype.toString
 function getType(value: unknown): string{
-  return objectToString.call(value).slice(8, -1).toLowerCase();
+  return OBJECTTOSTRING.call(value).slice(8, -1).toLowerCase();
 }
 
 export enum NumericMapFeature{
@@ -419,7 +419,7 @@ enum CharEscapeKind{
   AsciiControl = "AsciiControl",
 }
 
-type CharEscape =
+type CHARESCAPE =
   | { kind: CharEscapeKind.Quote }
   | { kind: CharEscapeKind.ReverseSolidus }
   | { kind: CharEscapeKind.Solidus }
@@ -430,7 +430,7 @@ type CharEscape =
   | { kind: CharEscapeKind.Tab }
   | { kind: CharEscapeKind.AsciiControl; char: string };
 
-const CharEscape = {
+const CHARESCAPE = {
   Quote: { kind: CharEscapeKind.Quote },
   ReverseSolidus: { kind: CharEscapeKind.ReverseSolidus },
   Solidus: { kind: CharEscapeKind.Solidus },
@@ -439,11 +439,11 @@ const CharEscape = {
   LineFeed: { kind: CharEscapeKind.LineFeed },
   CarriageReturn: { kind: CharEscapeKind.CarriageReturn },
   Tab: { kind: CharEscapeKind.Tab },
-  AsciiControl: (char: string): CharEscape => ({
+  AsciiControl: (char: string): CHARESCAPE => ({
     kind: CharEscapeKind.AsciiControl,
     char,
   }),
-} satisfies Record<string, CharEscape | ((char: string) => CharEscape)>;
+} satisfies Record<string, CHARESCAPE | ((char: string) => CHARESCAPE)>;
 
 
 
@@ -485,7 +485,7 @@ export abstract class Formatter{
     return buf + '"' + value + '"';
   }
   /* @inline */
-  writeCharEscape(buf: string, carhEscape: CharEscape): string{
+  writeCharEscape(buf: string, carhEscape: CHARESCAPE): string{
     switch(carhEscape.kind){
       case CharEscapeKind.Quote:
         return buf + '\\"';
