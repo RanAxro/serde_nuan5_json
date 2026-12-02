@@ -607,6 +607,70 @@ export class Nuan5JsonDeserializer extends Deserializer{
   }
 }
 
+export class MapKeyDeserializer extends Deserializer{
+  de: Nuan5JsonDeserializer;
+
+  constructor(de: Nuan5JsonDeserializer){
+    super();
+    this.de = de;
+  }
+
+  override deserializeAny<T>(visitor: Visitor<T>): T{
+    return visitor.visitString(this.de.parseString());
+  }
+  override deserializeBool<T>(visitor: Visitor<T>): T{
+    this.de.discard();
+    const c = this.de.expectNext();
+    if(c === Char.t){
+      this.de.parseIdent("rue\"");
+      return visitor.visitBool(true);
+    }
+    if(c === Char.f){
+      this.de.parseIdent("alse\"");
+      return visitor.visitBool(false);
+    }
+    throw this.de.peekInvalidType(SerDeType.Boolean);
+  }
+  override deserializeNumber<T>(visitor: Visitor<T>): T{
+    this.de.discard();
+    const c = this.de.peek();
+    if(c === null || c >= 128 || !isDigitChar[c]) throw this.de.peekError(SerDeErrorCode.ExpectedNumericKey);
+    
+    const value = this.de.deserializeNumber(visitor);
+
+    const cc = this.de.peek();
+    if(cc === Char.Quote) this.de.discard();
+    else throw this.de.peekError(SerDeErrorCode.ExpectedDoubleQuote);
+
+    return value;
+  }
+  override deserializeBigint<T>(visitor: Visitor<T>): T{
+    this.de.discard();
+    const c = this.de.peek();
+    if(c === null || c >= 128 || !isDigitChar[c]) throw this.de.peekError(SerDeErrorCode.ExpectedNumericKey);
+    
+    const value = this.de.deserializeBigint(visitor);
+
+    const cc = this.de.peek();
+    if(cc === Char.Quote) this.de.discard();
+    else throw this.de.peekError(SerDeErrorCode.ExpectedDoubleQuote);
+
+    return value;
+  }
+  override deserializeString<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny(visitor);
+  }
+  override deserializeOption<T>(visitor: Visitor<T>): T{
+    return visitor.visitSome(this);
+  }
+  override deserializeSeq<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny(visitor);
+  }
+  override deserializeMap<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny(visitor);
+  }
+}
+
 
 enum TableKind{
   Array,
@@ -737,7 +801,7 @@ export class AnyVisitor extends Visitor<any, Nuan5JsonDeserializer>{
         }
         return m;
       }
-      case TableKind.Object:{
+      case TableKind.Object: {
         const m: Record<string, any> = {};
         while(map.nextKey()){
           const key = map.de.deserializeString(this);
