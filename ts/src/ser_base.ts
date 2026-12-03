@@ -1,4 +1,4 @@
-export abstract class Serializer<S = undefined, M = undefined>{
+export abstract class Serializer{
   abstract serializeAny(value: any): void;
   /* @inline */
   abstract serializeBool(value: boolean): void;
@@ -11,19 +11,19 @@ export abstract class Serializer<S = undefined, M = undefined>{
   /* @inline */
   abstract serializeNone(): void;
   /* @inline */
-  abstract serializeSeq(len: number, context: S): SerializeSeq;
+  abstract serializeSeq(len: number): SerializeSeq;
   /* @inline */
-  abstract serializeMap(len: number, context: M): SerializeMap;
+  abstract serializeMap(len: number): SerializeMap;
 }
 
 export abstract class SerializeSeq{
-  abstract serializeElement(value: any): void;
+  abstract serializeElement(serializeElement: (serializer: Serializer) => void): void;
   abstract end(): void;
 }
 
 export abstract class SerializeMap{
-  abstract serializeKey(key: any): void;
-  abstract serializeValue(value: any): void;
-  abstract serializeEntry(key: any, value: any): void;
+  abstract serializeKey(serializeKey: (serializer: Serializer) => void): void;
+  abstract serializeValue(serializeValue: (serializer: Serializer) => void): void;
+  abstract serializeEntry(serializeKey: (serializer: Serializer) => void, serializeValue: (serializer: Serializer) => void): void;
   abstract end(): void;
 }

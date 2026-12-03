@@ -8,7 +8,7 @@
 
   For instance:
 
-  Numeric:
+  NumericMap:
   ```json
   [:
     11: "value1",
@@ -28,13 +28,13 @@
   ]
   ```
 
-* An empty `Array` or `Numeric` will always be serialized as `{}`.
+* An empty `Array` or `NumericMap` will always be serialized as `{}`.
 * Definition: `s: unsigned int`  
-  And: The maximum value of the Numeric's keys `max`
+  And: The maximum value of the NumericMap's keys `max`
 
-  The default value of the `s` in Infinity Nikki is `10`. In most cases, they use this value.
+  In most cases, The value of the `s` in Infinity Nikki is `10`.
 
-  if `max <= s`. `Numeric A` will actually be serialized as `Array B`
+  if `max <= s`. `NumericMap A` will actually be serialized as `Array B`
 
   The value of `A[i]` will be filled into `B[i-1]`, and finally, the empty space in `B` will be filled with `null`.
   ```json
