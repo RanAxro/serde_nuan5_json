@@ -1,4 +1,4 @@
-const OBJECTTOSTRING = Object.prototype.toString
+const OBJECT_TO_STRING = Object.prototype.toString
 export function getType(value: unknown): string{
-  return OBJECTTOSTRING.call(value).slice(8, -1).toLowerCase();
+  return OBJECT_TO_STRING.call(value).slice(8, -1).toLowerCase();
 }

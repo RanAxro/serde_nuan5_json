@@ -28,17 +28,17 @@ export class Nuan5JsonSerializer extends Serializer{
     this.formatter = formatter;
   }
 
+  spawn(): Nuan5JsonSerializer{
+    return new Nuan5JsonSerializer(this.formatter, this.numericMapFeature, this.sparseThreshold);
+  }
+
   /* @inline */
   serializeAnyBool(value: boolean): void{
     this.serializeBool(value);
   }
   /* @inline */
   serializeAnyNumber(value: number): void{
-    if(Number.isFinite(value)){
-      this.serializeNumber(value);
-    }else{
-      this.serializeNone();
-    }
+    this.serializeNumber(value);
   }
   /* @inline */
   serializeAnyBigint(value: bigint): void{
@@ -53,10 +53,21 @@ export class Nuan5JsonSerializer extends Serializer{
     this.serializeNone();
   }
   /* @inline */
+  serializeAnySymbol(value: symbol): void{
+    this.serializeSymbol(value);
+  }
+  /* @inline */
+  serializeAnyDate(value: Date): void{
+    this.serializeDate(value);
+  }
+  /* @inline */
   serializeAnyArray(value: Array<any>): void{
     const serializeSeq = this.serializeSeq(value.length);
     for(let i = 0; i < value.length; i++){
-      serializeSeq.serializeElement((ser) => ser.serializeAny(value[i]));
+      if(!serializeSeq.inspect(value[i])) break;
+    }
+    for(let i = 0; i < value.length; i++){
+      serializeSeq.serializeElement(value[i], (serializer, element) => serializer.serializeAny(element));
     }
     serializeSeq.end();
   }
@@ -64,65 +75,24 @@ export class Nuan5JsonSerializer extends Serializer{
   serializeAnySet(value: Set<any>): void{
     const serializeSeq = this.serializeSeq(value.size);
     for(const item of value){
-      serializeSeq.serializeElement((ser => ser.serializeAny(item)));
+      if(!serializeSeq.inspect(item)) break;
+    }
+    for(const item of value){
+      serializeSeq.serializeElement(item, (serializer, element) => serializer.serializeAny(element));
     }
     serializeSeq.end();
   }
-  serializeAnyMap(value: Map<any, any>): void{
-    let keyKind = MapKind.NumericMap;
-    let toSeq = true;
-    let max = 0;
-    switch(this.numericMapFeature){
-      case NumericMapFeature.None:
-        keyKind = MapKind.Object;
-        toSeq = false;
-        break;
-      case NumericMapFeature.OnlySparseArray:
-        for(const key of value.keys()){
-          if(Number.isInteger(key) && key > 0){
-            if(toSeq && key > this.sparseThreshold) toSeq = false;
-            if(key > max) max = key;
-            continue;
-          }
-          toSeq = false;
-          keyKind = MapKind.Object;
-          break;
-        }
-        break;
-      case NumericMapFeature.All:
-        for(const key of value.keys()){
-          if(Number.isInteger(key) && key > 0){
-            if(toSeq && key > this.sparseThreshold) toSeq = false;
-            if(key > max) max = key;
-            continue;
-          }
-          toSeq = false;
-          if(Number.isFinite(key)) continue;
-          keyKind = MapKind.Object;
-          break;
-        }
-        break;
-    }
-
-    if(toSeq){
-      const serializeSeq = this.serializeSeq(max);
-      for(let i = 0; i < max; i++){
-        serializeSeq.serializeElement((ser) => ser.serializeAny(value.get(i + 1)));
-      }
-      serializeSeq.end();
-    }else{
-      const serializeMap = this.serializeMap(value.size, keyKind);
-      for(const entry of value){
-        serializeMap.serializeEntry((ser) => ser.serializeAny(entry[0]), (ser) => ser.serializeAny(entry[1]));
-      }
-      serializeMap.end();
-    }
-  }
   /* @inline */
-  serializeAnyMapAsObject(value: Map<any, any>){
-    const serializeMap = this.serializeMap(value.size, MapKind.Object);
+  serializeAnyMap(value: Map<any, any>): void{
+    const serializeMap = this.serializeMap(value.size);
     for(const entry of value){
-      serializeMap.serializeEntry((ser) => ser.serializeAny(entry[0]), (ser) => ser.serializeAny(entry[1]));
+      if(!serializeMap.inspect(entry[0], entry[1])) break;
+    }
+    for(const entry of value){
+      serializeMap.serializeEntry(
+        entry[0], (serializer, key) => serializer.serializeAny(key),
+        entry[1], (serializer, value) => serializer.serializeAny(value),
+      );
     }
     serializeMap.end();
   }
@@ -131,10 +101,17 @@ export class Nuan5JsonSerializer extends Serializer{
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record);
     const len = keys.length;
-    const serializeMap = this.serializeMap(len, MapKind.Object);
+    const serializeMap = this.serializeMap(len);
     for(let i = 0; i < len; i++){
       const key = keys[i]!;
-      serializeMap.serializeEntry((ser) => ser.serializeAny(key), (ser) => ser.serializeAny(record[key]));
+      if(!serializeMap.inspect(key, record[key])) break;
+    }
+    for(let i = 0; i < len; i++){
+      const key = keys[i]!;
+      serializeMap.serializeEntry(
+        key, (serializer, key) => serializer.serializeAny(key),
+        record[key], (serializer, value) => serializer.serializeAny(value),
+      );
     }
     serializeMap.end();
   }
@@ -176,7 +153,11 @@ export class Nuan5JsonSerializer extends Serializer{
   }
   /* @inline */
   override serializeNumber(value: number): void{
-    this.output = this.formatter.writeNumber(this.output, value);
+    if(Number.isFinite(value)){
+      this.output = this.formatter.writeNumber(this.output, value);
+    }else{
+      this.output = this.formatter.writeNull(this.output);
+    }
   }
   /* @inline */
   override serializeBigint(value: bigint): void{
@@ -191,22 +172,25 @@ export class Nuan5JsonSerializer extends Serializer{
     this.output = this.formatter.writeNull(this.output);
   }
   /* @inline */
+  override serializeSymbol(value: symbol): void{
+    this.output = this.formatter.writeNull(this.output);
+  }
+  /* @inline */
+  override serializeDate(value: Date): void{
+    if(Number.isNaN(value.getTime())){
+      this.output = this.formatter.writeNull(this.output);
+    }else{
+      this.output = this.formatter.writeString(this.output, value.toISOString());
+    }
+  }
+  /* @inline */
   override serializeSeq(len: number): SerializeSeq{
     this.output = this.formatter.beginArray(this.output, len);
     return new Nuan5JsonSerializeSeq(this, len);
   }
   /* @inline */
-  override serializeMap(len: number, mapKind?: MapKind): SerializeMap{
-    assert(mapKind !== undefined, "Missing MapKind");
-    switch(mapKind){
-      case MapKind.NumericMap:
-        this.output = this.formatter.beginNumericMap(this.output, len);
-        break;
-      case MapKind.Object:
-        this.output = this.formatter.beginObject(this.output);
-        break;
-    }
-    return new Nuan5JsonSerializeMap(this, len, mapKind);
+  override serializeMap(len: number): SerializeMap{
+    return new Nuan5JsonSerializeMap(this, len);
   }
 }
 
@@ -232,9 +216,13 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
     this.len = len;
   }
 
-  override serializeElement(serializeElement: (serializer: Serializer) => void): void{
+  override inspect(_element: unknown): boolean{
+    return false;
+  }
+
+  override serializeElement<T>(element: T, serializeElement: (serializer: Serializer, element: T) => void): void{
     this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
-    serializeElement(this.ser);
+    serializeElement(this.ser, element);
     this.ser.output = this.ser.formatter.endArrayValue(this.ser.output);
     this.state = State.Rest;
   }
@@ -248,63 +236,141 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   readonly ser: Nuan5JsonSerializer;
   protected state: State;
   readonly len: number;
-  readonly mapKind: MapKind;
+  protected mapKind = MapKind.NumericMap;
+  protected toSeq = true;
+  protected max = 0;
+  protected sparseMap = new Map<any, () => void>();
 
-  constructor(ser: Nuan5JsonSerializer, len: number, mapKind: MapKind){
+  constructor(ser: Nuan5JsonSerializer, len: number){
     super();
     this.ser = ser;
     this.state = State.First;
     this.len = len;
-    this.mapKind = mapKind;
   }
 
-  override serializeKey(serializeKey: (serializer: Serializer) => void): void{
+  override inspect(key: unknown, value: unknown): boolean{
+    switch(this.ser.numericMapFeature){
+      case NumericMapFeature.None:
+        this.mapKind = MapKind.Object;
+        this.toSeq = false;
+        return false;
+      case NumericMapFeature.OnlySparseArray:
+        if(typeof key === "number" && Number.isInteger(key) && key > 0){
+          if(this.toSeq && key > this.ser.sparseThreshold) this.toSeq = false;
+          if(key > this.max) this.max = key;
+          return true;
+        }
+        this.toSeq = false;
+        this.mapKind = MapKind.Object;
+        return false;
+      case NumericMapFeature.All:
+        if(typeof key === "number" && Number.isInteger(key) && key > 0){
+          if(this.toSeq && key > this.ser.sparseThreshold) this.toSeq = false;
+          if(key > this.max) this.max = key;
+          return true;
+        }
+        this.toSeq = false;
+        if(Number.isFinite(key)) return true;
+        this.mapKind = MapKind.Object;
+        return false;
+    }
+  }
+
+  override serializeEntry<K, V>(
+    key: K, serializeKey: (serializer: Serializer, key: K) => void,
+    value: V, serializeValue: (serializer: Serializer, value: V) => void,
+  ): void{
+    if(this.toSeq){
+      this.sparseMap.set(key, () => serializeValue(this.ser, value));
+      return;
+    }
+    
     switch(this.mapKind){
-      case MapKind.NumericMap:
-        this.ser.output = this.ser.formatter.beginNumericMapKey(this.ser.output, this.state == State.First);
-        serializeKey(new NumericMapKeySerializer(this.ser));
-        this.ser.output = this.ser.formatter.endNumericMapKey(this.ser.output);
-        break;
       case MapKind.Object:
+        if(this.state === State.First) this.ser.output = this.ser.formatter.beginObject(this.ser.output);
+
         this.ser.output = this.ser.formatter.beginObjectKey(this.ser.output, this.state == State.First);
-        serializeKey(new MapKeySerializer(this.ser));
+        serializeKey(new MapKeySerializer(this.ser), key);
         this.ser.output = this.ser.formatter.endObjectKey(this.ser.output);
-        break;
-    }
-    this.state = State.Rest;
-  }
 
-  override serializeValue(serializeValue: (serializer: Serializer) => void): void{
-    switch(this.mapKind){
-      case MapKind.NumericMap:
-        this.ser.output = this.ser.formatter.beginNumericMapValue(this.ser.output);
-        serializeValue(this.ser);
-        this.ser.output = this.ser.formatter.endNumericMapValue(this.ser.output);
-        break;
-      case MapKind.Object:
         this.ser.output = this.ser.formatter.beginObjectValue(this.ser.output);
-        serializeValue(this.ser);
+        serializeValue(this.ser, value);
         this.ser.output = this.ser.formatter.endObjectValue(this.ser.output);
+
+        this.state = State.Rest;
+        break;
+      case MapKind.NumericMap:
+        if(this.state === State.First) this.ser.output = this.ser.formatter.beginNumericMap(this.ser.output, this.len);
+        else this.ser.output = this.ser.formatter.endNumericMapValue(this.ser.output);
+
+        this.ser.output = this.ser.formatter.beginNumericMapKey(this.ser.output, this.state == State.First);
+        serializeKey(new NumericMapKeySerializer(this.ser), key);
+        this.ser.output = this.ser.formatter.endNumericMapKey(this.ser.output);
+
+        this.ser.output = this.ser.formatter.beginNumericMapValue(this.ser.output);
+        serializeValue(this.ser, value);
+        this.ser.output = this.ser.formatter.endNumericMapValue(this.ser.output);
+
+        this.state = State.Rest;
         break;
     }
   }
 
-  override serializeEntry(serializeKey: (serializer: Serializer) => void, serializeValue: (serializer: Serializer) => void): void{
-    this.serializeKey(serializeKey);
-    this.serializeValue(serializeValue);
+  serializeSparseMap(): void{
+    const serializeSeq = this.ser.serializeSeq(this.max);
+    for(let i = 0; i < this.max; i++){
+      const serialize = this.sparseMap.get(i + 1);
+      if(serialize === undefined){
+        serializeSeq.serializeElement(null, (serializer, _) => serializer.serializeNone());
+      }else{
+        serializeSeq.serializeElement(null, (_, __) => serialize());
+      }
+    }
+    serializeSeq.end();
   }
 
   override end(): void{
+    if(this.toSeq) return this.serializeSparseMap();
+
     switch(this.mapKind){
-      case MapKind.NumericMap:
-        this.ser.output = this.ser.formatter.endNumericMap(this.ser.output, this.len);
-        break;
       case MapKind.Object:
         this.ser.output = this.ser.formatter.endObject(this.ser.output);
+        break;
+      case MapKind.NumericMap:
+        this.ser.output = this.ser.formatter.endNumericMap(this.ser.output, this.len);
         break;
     }
   }
 }
+
+class SparseMapKeySerializer extends Serializer{
+  override serializeAny(_value: any): void{}
+  override serializeBool(_value: boolean): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  override serializeNumber(_value: number): void{}
+  override serializeBigint(_value: bigint): void{}
+  override serializeString(_value: string): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  override serializeNone(): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  override serializeSymbol(_value: symbol): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  override serializeDate(_value: Date): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  override serializeSeq(_len: number): SerializeSeq{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  override serializeMap(_len: number): SerializeMap{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+}
+
+const SPARSE_MAP_KEY_SERIALIZER = new SparseMapKeySerializer();
 
 class MapKeySerializer extends Serializer{
   ser: Nuan5JsonSerializer;
@@ -332,7 +398,11 @@ class MapKeySerializer extends Serializer{
   }
   /* @inline */
   override serializeNumber(value: number): void{
-    this.ser.serializeString(value + "");
+    if(Number.isFinite(value)){
+      this.ser.serializeString(value + "");
+    }else{
+      throw SerDeError.code(SerDeErrorCode.KeyMustBeFinite);
+    }
   }
   /* @inline */
   override serializeBigint(value: bigint): void{
@@ -345,6 +415,14 @@ class MapKeySerializer extends Serializer{
   /* @inline */
   override serializeNone(): void{
     throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  /* @inline */
+  override serializeSymbol(_value: symbol): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  /* @inline */
+  override serializeDate(value: Date): void{
+    this.ser.serializeDate(value);
   }
   /* @inline */
   override serializeSeq(_len: number): SerializeSeq{
@@ -380,7 +458,11 @@ class NumericMapKeySerializer extends Serializer{
   }
   /* @inline */
   override serializeNumber(value: number): void{
-    this.ser.serializeNumber(value);
+    if(Number.isFinite(value)){
+      this.ser.serializeNumber(value);
+    }else{
+      throw SerDeError.code(SerDeErrorCode.KeyMustBeFinite);
+    }
   }
   /* @inline */
   override serializeBigint(value: bigint): void{
@@ -392,6 +474,14 @@ class NumericMapKeySerializer extends Serializer{
   }
   /* @inline */
   override serializeNone(): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  /* @inline */
+  override serializeSymbol(_value: symbol): void{
+    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+  }
+  /* @inline */
+  override serializeDate(value: Date): void{
     throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */

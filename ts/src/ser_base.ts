@@ -11,19 +11,26 @@ export abstract class Serializer{
   /* @inline */
   abstract serializeNone(): void;
   /* @inline */
+  abstract serializeSymbol(value: symbol): void;
+  /* @inline */
+  abstract serializeDate(value: Date): void;
+  /* @inline */
   abstract serializeSeq(len: number): SerializeSeq;
   /* @inline */
   abstract serializeMap(len: number): SerializeMap;
 }
 
 export abstract class SerializeSeq{
-  abstract serializeElement(serializeElement: (serializer: Serializer) => void): void;
+  abstract inspect(element: unknown): boolean;
+  abstract serializeElement<T>(element: T, serializeElement: (serializer: Serializer, element: T) => void): void;
   abstract end(): void;
 }
 
 export abstract class SerializeMap{
-  abstract serializeKey(serializeKey: (serializer: Serializer) => void): void;
-  abstract serializeValue(serializeValue: (serializer: Serializer) => void): void;
-  abstract serializeEntry(serializeKey: (serializer: Serializer) => void, serializeValue: (serializer: Serializer) => void): void;
+  abstract inspect(key: unknown, value: unknown): boolean;
+  abstract serializeEntry<K, V>(
+    key: K, serializeKey: (serializer: Serializer, key: K) => void,
+    value: V, serializeValue: (serializer: Serializer, value: V) => void,
+  ): void;
   abstract end(): void;
 }

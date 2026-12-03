@@ -649,7 +649,7 @@ export class MapKeyDeserializer extends Deserializer{
 }
 
 
-enum TableKind{
+export enum TableKind{
   Array,
   Object,
   NumericMap,
@@ -661,7 +661,7 @@ const TABLEKINDCLOSETOKEN: Record<TableKind, number> = {
 }
 
 
-class Nuan5JsonSeqAccess extends SeqAccess<Nuan5JsonDeserializer>{
+export class Nuan5JsonSeqAccess extends SeqAccess<Nuan5JsonDeserializer>{
   first: boolean;
   kind: TableKind;
 
@@ -690,7 +690,7 @@ class Nuan5JsonSeqAccess extends SeqAccess<Nuan5JsonDeserializer>{
   }
 }
 
-class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
+export class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
   first: boolean;
   kind: TableKind;
 

@@ -14,7 +14,7 @@ export enum SerDeErrorCode{
   UnexpectedEndOfHexEscape,
 
   KeyMustBeAStringOrANumber,
-  FloatKeyMustBeFinite,
+  KeyMustBeFinite,
   ExpectedNumericKey,
 
   EofWhileParsingObject,

@@ -58,3 +58,28 @@ export abstract class MapAccess<D extends Deserializer>{
   abstract nextKey(): boolean;
   abstract nextValue(): void;
 }
+
+export class BoolVisitor<D extends Deserializer = Deserializer> extends Visitor<boolean, D>{
+  override visitBool(value: boolean): boolean{
+    return value;
+  }
+}
+export class NumberVisitor<D extends Deserializer = Deserializer> extends Visitor<number, D>{
+  override visitNumber(value: number): number{
+    return value;
+  }
+}
+export class BigintVisitor<D extends Deserializer = Deserializer> extends Visitor<bigint, D>{
+  override visitBigint(value: bigint): bigint{
+    return value;
+  }
+}
+export class StringVisitor<D extends Deserializer = Deserializer> extends Visitor<string, D>{
+  override visitString(value: string): string{
+    return value;
+  }
+}
+
+export const BOOLVISITOR = new BoolVisitor();
+export const NUMBERVISITOR = new NumberVisitor();
+export const STRINGVISITOR = new StringVisitor();
