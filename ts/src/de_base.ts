@@ -80,6 +80,7 @@ export class StringVisitor<D extends Deserializer = Deserializer> extends Visito
   }
 }
 
-export const BOOLVISITOR = new BoolVisitor();
-export const NUMBERVISITOR = new NumberVisitor();
-export const STRINGVISITOR = new StringVisitor();
+export const BOOL_VISITOR = new BoolVisitor();
+export const NUMBER_VISITOR = new NumberVisitor();
+export const BIGINT_VISITOR = new BigintVisitor();
+export const STRING_VISITOR = new StringVisitor();

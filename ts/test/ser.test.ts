@@ -48,6 +48,19 @@ describe("serialize", () => {
     expect(Nuan5Json.serialize([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
   });
 
+  it("escapes strings and map keys", () => {
+    const value = '"\\\b\f\n\r\t\u0000\u001f';
+
+    expect(Nuan5Json.serialize(value)).toBe(JSON.stringify(value));
+    expect(Nuan5Json.serialize({ [value]: value })).toBe(
+      `{${JSON.stringify(value)}:${JSON.stringify(value)}}`,
+    );
+  });
+
+  it("does not escape characters that are valid in strings", () => {
+    expect(Nuan5Json.serialize("中文 / 😀")).toBe('"中文 / 😀"');
+  });
+
   it("rejects unsupported Map keys", () => {
     const input = new Map<unknown, string>([[true, "invalid"]]);
 

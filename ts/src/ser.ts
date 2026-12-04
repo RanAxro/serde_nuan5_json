@@ -11,8 +11,8 @@ export enum NumericMapFeature{
 
 export class Nuan5JsonSerializer extends Serializer{
   output: string;
-  numericMapFeature: NumericMapFeature;
-  sparseThreshold: number;
+  readonly numericMapFeature: NumericMapFeature;
+  readonly sparseThreshold: number;
   readonly formatter: Formatter;
 
   constructor(
@@ -25,10 +25,6 @@ export class Nuan5JsonSerializer extends Serializer{
     this.numericMapFeature = numericMapFeature;
     this.sparseThreshold = sparseThreshold;
     this.formatter = formatter;
-  }
-
-  spawn(): Nuan5JsonSerializer{
-    return new Nuan5JsonSerializer(this.formatter, this.numericMapFeature, this.sparseThreshold);
   }
 
   /* @inline */
@@ -63,9 +59,6 @@ export class Nuan5JsonSerializer extends Serializer{
   serializeAnyArray(value: Array<any>): void{
     const serializeSeq = this.serializeSeq(value.length);
     for(let i = 0; i < value.length; i++){
-      if(!serializeSeq.inspect(value[i])) break;
-    }
-    for(let i = 0; i < value.length; i++){
       serializeSeq.serializeElement(value[i], SERIALIZE_ANY_ELEMENT);
     }
     serializeSeq.end();
@@ -73,9 +66,6 @@ export class Nuan5JsonSerializer extends Serializer{
   /* @inline */
   serializeAnySet(value: Set<any>): void{
     const serializeSeq = this.serializeSeq(value.size);
-    for(const item of value){
-      if(!serializeSeq.inspect(item)) break;
-    }
     for(const item of value){
       serializeSeq.serializeElement(item, SERIALIZE_ANY_ELEMENT);
     }
@@ -101,10 +91,6 @@ export class Nuan5JsonSerializer extends Serializer{
     const keys = Object.keys(record);
     const len = keys.length;
     const serializeMap = this.serializeMap(len);
-    for(let i = 0; i < len; i++){
-      const key = keys[i]!;
-      if(!serializeMap.inspect(key, record[key])) break;
-    }
     for(let i = 0; i < len; i++){
       const key = keys[i]!;
       serializeMap.serializeEntry(
@@ -164,7 +150,7 @@ export class Nuan5JsonSerializer extends Serializer{
   }
   /* @inline */
   override serializeString(value: string): void{
-    this.output = this.formatter.writeString(this.output, value);
+    this.output = formatEscapedStr(this.output, this.formatter, value);
   }
   /* @inline */
   override serializeNone(): void{
@@ -235,22 +221,27 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   readonly ser: Nuan5JsonSerializer;
   protected state: State;
   readonly len: number;
-  protected mapKind = MapKind.NumericMap;
-  protected toSeq = true;
+  protected mapKind = MapKind.Object;
+  protected toSeq = false;
   protected max = 0;
-  protected asSeq: any[];
-  protected asSeqSerialize: SerializeElement<any>[];
+  protected asSeq: any[] | undefined;
+  protected asSeqSerialize: SerializeElement<any>[] | undefined;
+  protected onceInspected: boolean = false;
 
   constructor(ser: Nuan5JsonSerializer, len: number){
     super();
     this.ser = ser;
     this.state = State.First;
     this.len = len;
-    this.asSeq = new Array(this.ser.sparseThreshold).fill(undefined);
-    this.asSeqSerialize = new Array(this.ser.sparseThreshold).fill(undefined);
   }
 
   override inspect(key: unknown, value: unknown): boolean{
+    if(!this.onceInspected){
+      this.mapKind = MapKind.NumericMap;
+      this.toSeq = true;
+      this.onceInspected = true;
+    }
+
     switch(this.ser.numericMapFeature){
       case NumericMapFeature.None:
         this.mapKind = MapKind.Object;
@@ -283,6 +274,10 @@ class Nuan5JsonSerializeMap extends SerializeMap{
     value: V, serializeValue: SerializeElement<V>,
   ): void{
     if(this.toSeq){
+      if(this.asSeq === undefined || this.asSeqSerialize === undefined){
+        this.asSeq = new Array(this.max);
+        this.asSeqSerialize = new Array(this.max);
+      }
       this.asSeq[key as number - 1] = value;
       this.asSeqSerialize[key as number - 1] = serializeValue;
       return;
@@ -319,11 +314,11 @@ class Nuan5JsonSerializeMap extends SerializeMap{
     }
   }
 
-  serializeSparseMap(): void{
+  serializeAsSeq(): void{
     const serializeSeq = this.ser.serializeSeq(this.max);
     for(let i = 0; i < this.max; i++){
-      const value = this.asSeq[i];
-      const serialize = this.asSeqSerialize[i];
+      const value = this.asSeq?.[i];
+      const serialize = this.asSeqSerialize?.[i];
       if(serialize === undefined){
         serializeSeq.serializeElement(null, SERIALIZE_NONE_ELEMENT);
       }else{
@@ -334,7 +329,7 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   }
 
   override end(): void{
-    if(this.toSeq) return this.serializeSparseMap();
+    if(this.toSeq) return this.serializeAsSeq();
 
     switch(this.mapKind){
       case MapKind.Object:
@@ -456,7 +451,7 @@ class NumericMapKeySerializer extends Serializer{
     throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
-  override serializeDate(value: Date): void{
+  override serializeDate(_value: Date): void{
     throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
@@ -509,6 +504,19 @@ const CHARESCAPE = {
   }),
 } satisfies Record<string, CHARESCAPE | ((char: string) => CHARESCAPE)>;
 
+const CHAR_ESCAPE_TABLE: Array<CHARESCAPE | undefined> = new Array(128);
+for(let code = 0; code < 0x20; code++){
+  CHAR_ESCAPE_TABLE[code] = CHARESCAPE.AsciiControl(String.fromCharCode(code));
+}
+CHAR_ESCAPE_TABLE[0x08] = CHARESCAPE.Backspace;
+CHAR_ESCAPE_TABLE[0x09] = CHARESCAPE.Tab;
+CHAR_ESCAPE_TABLE[0x0A] = CHARESCAPE.LineFeed;
+CHAR_ESCAPE_TABLE[0x0C] = CHARESCAPE.FormFeed;
+CHAR_ESCAPE_TABLE[0x0D] = CHARESCAPE.CarriageReturn;
+CHAR_ESCAPE_TABLE[0x22] = CHARESCAPE.Quote;
+CHAR_ESCAPE_TABLE[0x5C] = CHARESCAPE.ReverseSolidus;
+const CHAR_TO_ESCAPE = /["\\\u0000-\u001f]/;
+
 
 
 export abstract class Formatter{
@@ -546,11 +554,11 @@ export abstract class Formatter{
   }
   /* @inline */
   writeString(buf: string, value: string): string{
-    return buf + '"' + value + '"';
+    return formatEscapedStr(buf, this, value);
   }
   /* @inline */
-  writeCharEscape(buf: string, carhEscape: CHARESCAPE): string{
-    switch(carhEscape.kind){
+  writeCharEscape(buf: string, charEscape: CHARESCAPE): string{
+    switch(charEscape.kind){
       case CharEscapeKind.Quote:
         return buf + '\\"';
       case CharEscapeKind.ReverseSolidus:
@@ -568,7 +576,7 @@ export abstract class Formatter{
       case CharEscapeKind.Tab:
         return buf + "\\t";
       case CharEscapeKind.AsciiControl:
-        return buf + "\\u" + carhEscape.char.charCodeAt(0).toString(16).padStart(4, "0");
+        return buf + "\\u" + charEscape.char.charCodeAt(0).toString(16).padStart(4, "0");
     }
   }
   /* @inline */
@@ -639,6 +647,31 @@ export abstract class Formatter{
   writeRawFragment(buf: string, fragment: string): string{
     return buf + fragment;
   }
+}
+
+function formatEscapedStr(buf: string, formatter: Formatter, value: string): string{
+  buf = formatter.beginString(buf);
+
+  let fragmentStart = 0;
+  const firstEscape = value.search(CHAR_TO_ESCAPE);
+  for(let i = firstEscape; i >= 0 && i < value.length; i++){
+    const code = value.charCodeAt(i);
+    if(code >= CHAR_ESCAPE_TABLE.length) continue;
+
+    const escape = CHAR_ESCAPE_TABLE[code];
+    if(escape === undefined) continue;
+
+    if(fragmentStart < i){
+      buf = formatter.writeStringFragment(buf, value.slice(fragmentStart, i));
+    }
+    buf = formatter.writeCharEscape(buf, escape);
+    fragmentStart = i + 1;
+  }
+
+  if(fragmentStart < value.length){
+    buf = formatter.writeStringFragment(buf, value.slice(fragmentStart));
+  }
+  return formatter.endString(buf);
 }
 
 export class CompactFormatter extends Formatter{
