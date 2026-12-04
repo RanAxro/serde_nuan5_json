@@ -343,7 +343,7 @@ class Nuan5JsonSerializeMap extends SerializeMap{
 }
 
 class MapKeySerializer extends Serializer{
-  ser: Nuan5JsonSerializer;
+  readonly ser: Nuan5JsonSerializer;
 
   constructor(ser: Nuan5JsonSerializer){
     super();
@@ -405,7 +405,7 @@ class MapKeySerializer extends Serializer{
 }
 
 class NumericMapKeySerializer extends Serializer{
-  ser: Nuan5JsonSerializer;
+  readonly ser: Nuan5JsonSerializer;
 
   constructor(ser: Nuan5JsonSerializer){
     super();

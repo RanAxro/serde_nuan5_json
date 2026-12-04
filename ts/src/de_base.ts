@@ -1,5 +1,3 @@
-
-
 export abstract class Deserializer{
   abstract deserializeAny<T>(visitor: Visitor<T>): T;
   abstract deserializeBool<T>(visitor: Visitor<T>): T;
@@ -11,7 +9,7 @@ export abstract class Deserializer{
   abstract deserializeMap<T>(visitor: Visitor<T>): T;
 }
 
-export abstract class Visitor<T, D extends Deserializer = Deserializer>{
+export abstract class Visitor<T>{
   visitBool(value: boolean): T{
     throw Error();
   }
@@ -27,60 +25,152 @@ export abstract class Visitor<T, D extends Deserializer = Deserializer>{
   visitNone(): T{
     throw Error();
   }
-  visitSome(de: D): T{
+  visitSome(de: Deserializer): T{
     throw Error();
   }
-  visitSeq(seq: SeqAccess<D>): T{
+  visitSeq(seq: SeqAccess): T{
     throw Error();
   }
-  visitMap(map: MapAccess<D>): T{
+  visitMap(map: MapAccess): T{
     throw Error();
   }
 }
 
-export abstract class SeqAccess<D extends Deserializer>{
-  de: D;
+export type DeserializeElement<T> = (deserializer: Deserializer) => T;
+export const DESERIALIZE_ANY_ELEMENT: DeserializeElement<any> = (de) => de.deserializeAny(ANY_VISITOR);
+export const DESERIALIZE_BOOL_ELEMENT: DeserializeElement<boolean> = (de) => de.deserializeBool(BOOL_VISITOR);
+export const DESERIALIZE_NUMBER_ELEMENT: DeserializeElement<number> = (de) => de.deserializeNumber(NUMBER_VISITOR);
+export const DESERIALIZE_BIGINT_ELEMENT: DeserializeElement<bigint> = (de) => de.deserializeBigint(BIGINT_VISITOR);
+export const DESERIALIZE_STRING_ELEMENT: DeserializeElement<string> = (de) => de.deserializeString(STRING_VISITOR);
 
-  constructor(de: D){
-    this.de = de;
-  }
-
-  abstract next(): boolean;
+export abstract class SeqAccess{
+  abstract nextElement<T>(deserializeElement: DeserializeElement<T>): T | undefined;
 }
 
-export abstract class MapAccess<D extends Deserializer>{
-  de: D;
-
-  constructor(de: D){
-    this.de = de;
-  }
-
-  abstract nextKey(): boolean;
-  abstract nextValue(): void;
+export abstract class MapAccess{
+  abstract nextKey<K>(deserializeKey: DeserializeElement<K>): K | undefined;
+  abstract nextValue<V>(deserializeValue: DeserializeElement<V>): V;
 }
 
-export class BoolVisitor<D extends Deserializer = Deserializer> extends Visitor<boolean, D>{
+
+
+
+export class AnyVisitor extends Visitor<any>{
+  override visitBool(value: boolean): any{
+    return value;
+  }
+  override visitNumber(value: number): any{
+    return value;
+  }
+  override visitBigint(value: bigint): any{
+    return value;
+  }
+  override visitString(value: string): any{
+    return value;
+  }
+  override visitNone(): any{
+    return null;
+  }
+  override visitSome(de: Deserializer): any{
+    return de.deserializeAny(this);
+  }
+  override visitSeq(seq: SeqAccess): any{
+    let array = Array<any>();
+    for(;;){
+      const item = seq.nextElement(DESERIALIZE_ANY_ELEMENT);
+      if(item === undefined) break;
+      array.push(item);
+    }
+    return array;
+  }
+  override visitMap(map: MapAccess): any{
+    const m: Map<any, any> = new Map();
+    for(;;){
+      const key = map.nextKey(DESERIALIZE_ANY_ELEMENT);
+      if(key === undefined) break;
+      const value = map.nextValue(DESERIALIZE_ANY_ELEMENT);
+      m.set(key, value);
+    }
+    return m;
+  }
+}
+export class BoolVisitor extends Visitor<boolean>{
   override visitBool(value: boolean): boolean{
     return value;
   }
 }
-export class NumberVisitor<D extends Deserializer = Deserializer> extends Visitor<number, D>{
+export class NumberVisitor extends Visitor<number>{
   override visitNumber(value: number): number{
     return value;
   }
 }
-export class BigintVisitor<D extends Deserializer = Deserializer> extends Visitor<bigint, D>{
+export class BigintVisitor extends Visitor<bigint>{
   override visitBigint(value: bigint): bigint{
     return value;
   }
 }
-export class StringVisitor<D extends Deserializer = Deserializer> extends Visitor<string, D>{
+export class StringVisitor extends Visitor<string>{
   override visitString(value: string): string{
     return value;
   }
 }
 
+export const ANY_VISITOR = new AnyVisitor();
 export const BOOL_VISITOR = new BoolVisitor();
 export const NUMBER_VISITOR = new NumberVisitor();
 export const BIGINT_VISITOR = new BigintVisitor();
 export const STRING_VISITOR = new StringVisitor();
+
+
+export abstract class ValueDeserializer<T> extends Deserializer{
+  protected readonly value: T;
+
+  constructor(value: T){
+    super();
+    this.value = value;
+  }
+
+  abstract override deserializeAny<T>(visitor: Visitor<T>): T;
+  override deserializeBool<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+  override deserializeNumber<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+  override deserializeBigint<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+  override deserializeString<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+  override deserializeOption<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+  override deserializeSeq<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+  override deserializeMap<T>(visitor: Visitor<T>): T{
+    return this.deserializeAny<T>(visitor);
+  }
+}
+
+export class BoolDeserializer extends ValueDeserializer<boolean>{
+  override deserializeAny<T>(visitor: Visitor<T>): T{
+    return visitor.visitBool(this.value);
+  }
+}
+export class NumberDeserializer extends ValueDeserializer<number>{
+  override deserializeAny<T>(visitor: Visitor<T>): T{
+    return visitor.visitNumber(this.value);
+  }
+}
+export class BigintDeserializer extends ValueDeserializer<bigint>{
+  override deserializeAny<T>(visitor: Visitor<T>): T{
+    return visitor.visitBigint(this.value);
+  }
+}
+export class StringDeserializer extends ValueDeserializer<string>{
+  override deserializeAny<T>(visitor: Visitor<T>): T{
+    return visitor.visitString(this.value);
+  }
+}

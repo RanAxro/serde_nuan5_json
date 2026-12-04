@@ -1,5 +1,5 @@
 import { SerDeError, SerDeErrorCode, SerDeType } from "./error";
-import { Deserializer, Visitor, SeqAccess, MapAccess } from "./de_base";
+import { Deserializer, Visitor, SeqAccess, MapAccess, type DeserializeElement, NumberDeserializer } from "./de_base";
 
 
 export interface Position{
@@ -41,23 +41,23 @@ const CHAR = {
   Backslash: 0x5C,        // "\"
 } as const;
 
-const ISWHITESPACE = new Uint8Array(128);
-ISWHITESPACE[CHAR.Tab] = 1;
-ISWHITESPACE[CHAR.LineFeed] = 1;
-ISWHITESPACE[CHAR.CarriageReturn] = 1;
-ISWHITESPACE[CHAR.SPACE] = 1;
+const IS_WHITESPACE = new Uint8Array(128);
+IS_WHITESPACE[CHAR.Tab] = 1;
+IS_WHITESPACE[CHAR.LineFeed] = 1;
+IS_WHITESPACE[CHAR.CarriageReturn] = 1;
+IS_WHITESPACE[CHAR.SPACE] = 1;
 
-const ISDIGITCHAR = new Uint8Array(128);
-ISDIGITCHAR[CHAR.Num0] = 1;
-ISDIGITCHAR[CHAR.Num1] = 1;
-ISDIGITCHAR[CHAR.Num2] = 1;
-ISDIGITCHAR[CHAR.Num3] = 1;
-ISDIGITCHAR[CHAR.Num4] = 1;
-ISDIGITCHAR[CHAR.Num5] = 1;
-ISDIGITCHAR[CHAR.Num6] = 1;
-ISDIGITCHAR[CHAR.Num7] = 1;
-ISDIGITCHAR[CHAR.Num8] = 1;
-ISDIGITCHAR[CHAR.Num9] = 1;
+const IS_DIGIT_CHAR = new Uint8Array(128);
+IS_DIGIT_CHAR[CHAR.Num0] = 1;
+IS_DIGIT_CHAR[CHAR.Num1] = 1;
+IS_DIGIT_CHAR[CHAR.Num2] = 1;
+IS_DIGIT_CHAR[CHAR.Num3] = 1;
+IS_DIGIT_CHAR[CHAR.Num4] = 1;
+IS_DIGIT_CHAR[CHAR.Num5] = 1;
+IS_DIGIT_CHAR[CHAR.Num6] = 1;
+IS_DIGIT_CHAR[CHAR.Num7] = 1;
+IS_DIGIT_CHAR[CHAR.Num8] = 1;
+IS_DIGIT_CHAR[CHAR.Num9] = 1;
 
 
 export class Nuan5JsonDeserializer extends Deserializer{
@@ -169,7 +169,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     for(;;){
       const c = this.peek();
       if(c == null) return c;
-      if(c < 128 && ISWHITESPACE[c]){
+      if(c < 128 && IS_WHITESPACE[c]){
         this.discard();
       }else{
         return c;
@@ -181,7 +181,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     for(;;){
       const c = this.peek();
       if(c == null) throw this.peekError(SerDeErrorCode.EofWhileParsingValue);
-      if(c < 128 && ISWHITESPACE[c]){
+      if(c < 128 && IS_WHITESPACE[c]){
         this.discard();
       }else{
         return c;
@@ -208,15 +208,15 @@ export class Nuan5JsonDeserializer extends Deserializer{
     const c = this.expectNext();
     if(c === CHAR.Num0){
       const cc = this.expectPeek();
-      if(cc < 128 && ISDIGITCHAR[cc]) throw this.peekError(SerDeErrorCode.InvalidNumber);
+      if(cc < 128 && IS_DIGIT_CHAR[cc]) throw this.peekError(SerDeErrorCode.InvalidNumber);
       return this.parseNumber(positive, 0);
     }
-    if(c < 128 && ISDIGITCHAR[c]){
+    if(c < 128 && IS_DIGIT_CHAR[c]){
       let significand = c - CHAR.Num0;
       for(;;){
         const cc = this.peek();
         if(cc === null) return this.parseNumber(positive, significand);
-        if(cc < 128 && ISDIGITCHAR[cc]){
+        if(cc < 128 && IS_DIGIT_CHAR[cc]){
           const digit = cc - CHAR.Num0;
           significand = significand * 10 + digit;
           this.discard();
@@ -239,7 +239,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     for(;;){
       const c = this.peek();
       if(c === null) break;
-      if(c < 128 && ISDIGITCHAR[c]){
+      if(c < 128 && IS_DIGIT_CHAR[c]){
         const digit = c - CHAR.Num0;
         significand = significand * 10 + digit;
         exponentAfterDecimalPoint -= 1;
@@ -273,13 +273,13 @@ export class Nuan5JsonDeserializer extends Deserializer{
 
     let exp = 0;
     const cc = this.expectNext();
-    if(cc < 128 && ISDIGITCHAR[cc]) exp = cc - CHAR.Num0;
+    if(cc < 128 && IS_DIGIT_CHAR[cc]) exp = cc - CHAR.Num0;
     else throw this.peekError(SerDeErrorCode.InvalidNumber);
 
     for(;;){
       const ccc = this.peek();
       if(ccc === null) break;
-      if(ccc < 128 && ISDIGITCHAR[ccc]){
+      if(ccc < 128 && IS_DIGIT_CHAR[ccc]){
         const digit = ccc - CHAR.Num0;
         exp = exp * 10 + digit;
         this.discard();
@@ -299,13 +299,13 @@ export class Nuan5JsonDeserializer extends Deserializer{
     const c = this.expectNext();
     if(c === CHAR.Num0){
       const cc = this.expectPeek();
-      if(cc < 128 && ISDIGITCHAR[cc]) throw this.peekError(SerDeErrorCode.InvalidNumber);
+      if(cc < 128 && IS_DIGIT_CHAR[cc]) throw this.peekError(SerDeErrorCode.InvalidNumber);
       return BigInt(0);
     }
-    if(c < 128 && ISDIGITCHAR[c]){
+    if(c < 128 && IS_DIGIT_CHAR[c]){
       for(;;){
         const cc = this.peek();
-        if(cc !== null && cc < 128 && ISDIGITCHAR[cc]){
+        if(cc !== null && cc < 128 && IS_DIGIT_CHAR[cc]){
           this.discard();
         }else{
           const str = this.input.slice(start, this.index);
@@ -427,7 +427,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
       this.discard();
       return visitor.visitNumber(this.parseInteger(false));
     }
-    if(c < 128 && ISDIGITCHAR[c]){
+    if(c < 128 && IS_DIGIT_CHAR[c]){
       return visitor.visitNumber(this.parseInteger(true));
     }
     if(c === CHAR.Quote){
@@ -483,7 +483,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
       this.discard();
       return visitor.visitNumber(this.parseInteger(false));
     }
-    if(c < 128 && ISDIGITCHAR[c]) return visitor.visitNumber(this.parseInteger(true));
+    if(c < 128 && IS_DIGIT_CHAR[c]) return visitor.visitNumber(this.parseInteger(true));
     throw this.peekInvalidType(SerDeType.Number);
   }
   override deserializeBigint<T>(visitor: Visitor<T>): T{
@@ -492,7 +492,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
       this.discard();
       return visitor.visitBigint(this.parseBigint(false));
     }
-    if(c < 128 && ISDIGITCHAR[c]) return visitor.visitBigint(this.parseBigint(true));
+    if(c < 128 && IS_DIGIT_CHAR[c]) return visitor.visitBigint(this.parseBigint(true));
     throw this.peekInvalidType(SerDeType.Bigint);
   }
   override deserializeString<T>(visitor: Visitor<T>): T{
@@ -585,7 +585,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
 }
 
 export class MapKeyDeserializer extends Deserializer{
-  de: Nuan5JsonDeserializer;
+  readonly de: Nuan5JsonDeserializer;
 
   constructor(de: Nuan5JsonDeserializer){
     super();
@@ -611,7 +611,7 @@ export class MapKeyDeserializer extends Deserializer{
   override deserializeNumber<T>(visitor: Visitor<T>): T{
     this.de.discard();
     const c = this.de.peek();
-    if(c === null || c >= 128 || !ISDIGITCHAR[c]) throw this.de.peekError(SerDeErrorCode.ExpectedNumericKey);
+    if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]) throw this.de.peekError(SerDeErrorCode.ExpectedNumericKey);
     
     const value = this.de.deserializeNumber(visitor);
 
@@ -624,7 +624,7 @@ export class MapKeyDeserializer extends Deserializer{
   override deserializeBigint<T>(visitor: Visitor<T>): T{
     this.de.discard();
     const c = this.de.peek();
-    if(c === null || c >= 128 || !ISDIGITCHAR[c]) throw this.de.peekError(SerDeErrorCode.ExpectedNumericKey);
+    if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]) throw this.de.peekError(SerDeErrorCode.ExpectedNumericKey);
     
     const value = this.de.deserializeBigint(visitor);
 
@@ -654,59 +654,64 @@ export enum TableKind{
   Object,
   NumericMap,
 }
-const TABLEKINDCLOSETOKEN: Record<TableKind, number> = {
+const TABLE_KIND_CLOSE_TOKEN: Record<TableKind, number> = {
   [TableKind.Array]: CHAR.CloseBracket,
   [TableKind.Object]: CHAR.CloseBrace,
   [TableKind.NumericMap]: CHAR.CloseBracket,
-}
+} as const;
 
 
-export class Nuan5JsonSeqAccess extends SeqAccess<Nuan5JsonDeserializer>{
-  first: boolean;
-  kind: TableKind;
+export class Nuan5JsonSeqAccess extends SeqAccess{
+  readonly de: Nuan5JsonDeserializer;
+  protected first: boolean;
+  protected kind: TableKind;
 
   constructor(de: Nuan5JsonDeserializer, kind: TableKind){
-    super(de);
+    super();
+    this.de = de;
     this.first = true;
     this.kind = kind;
   }
 
-  override next(): boolean{
+  override nextElement<T>(deserializeElement: DeserializeElement<T>): T | undefined{
     const c = this.de.parseWhitespace();
     if(c === null) throw this.de.peekError(SerDeErrorCode.EofWhileParsingArray);
-    if(c === TABLEKINDCLOSETOKEN[this.kind]) return false;
+    if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return undefined;
     if(this.first){
       this.first = false;
-      return true;
+      return deserializeElement(this.de);
     }
     if(c === CHAR.Comma){
       this.de.discard();
       const cc = this.de.parseWhitespace();
       if(cc === null) throw this.de.peekError(SerDeErrorCode.EofWhileParsingValue);
       if(cc === CHAR.CloseBracket) throw this.de.peekError(SerDeErrorCode.TrailingComma);
-      return true;
+      return deserializeElement(this.de);
     }
     throw this.de.peekError(SerDeErrorCode.ExpectedArrayCommaOrEnd);
   }
 }
 
-export class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
-  first: boolean;
-  kind: TableKind;
+export class Nuan5JsonMapAccess extends MapAccess{
+  readonly de: Nuan5JsonDeserializer;
+  protected first: boolean;
+  protected kind: TableKind;
+  protected index: number = 0;
 
   constructor(de: Nuan5JsonDeserializer, kind: TableKind){
-    super(de);
+    super();
+    this.de = de;
     this.first = true;
     this.kind = kind;
   }
 
-  override nextKey(): boolean{
+  override nextKey<K>(deserializeKey: DeserializeElement<K>): K | undefined{
     const c = this.de.parseWhitespace();
     if(c === null) throw this.de.peekError(SerDeErrorCode.EofWhileParsingObject)
-    if(c === TABLEKINDCLOSETOKEN[this.kind]) return false;
+    if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return undefined;
     if(this.first){
       this.first = false;
-      return true;
+      return deserializeKey(this.de);
     }
     if(c === CHAR.Comma){
       this.de.discard();
@@ -715,87 +720,31 @@ export class Nuan5JsonMapAccess extends MapAccess<Nuan5JsonDeserializer>{
       switch(this.kind){
         case TableKind.Array:
           if(cc === CHAR.CloseBracket) throw this.de.peekError(SerDeErrorCode.TrailingComma);
-          return true;
+          this.index++;
+          return deserializeKey(new NumberDeserializer(this.index));
         case TableKind.Object:
-          if(cc === CHAR.Quote) return true;
+          if(cc === CHAR.Quote) return deserializeKey(new MapKeyDeserializer(this.de));
           if(cc === CHAR.CloseBrace) throw this.de.peekError(SerDeErrorCode.TrailingComma);
           throw this.de.peekError(SerDeErrorCode.KeyMustBeAStringOrANumber);
         case TableKind.NumericMap:
-          if(cc === CHAR.Hypen || (cc < 128 && ISDIGITCHAR[cc])) return true;
+          if(cc === CHAR.Hypen || (cc < 128 && IS_DIGIT_CHAR[cc])) return deserializeKey(this.de);
           if(cc === CHAR.CloseBracket) throw this.de.peekError(SerDeErrorCode.TrailingComma);
           throw this.de.peekError(SerDeErrorCode.KeyMustBeAStringOrANumber);
       }
     }
     throw this.de.peekError(SerDeErrorCode.ExpectedObjectCommaOrEnd);
   }
-  override nextValue(): void{
+  override nextValue<V>(deserializeValue: DeserializeElement<V>): V{
     switch(this.kind){
+      case TableKind.Array:
+        return deserializeValue(this.de);
       case TableKind.Object:
-        return this.de.parseObjectColon();
+        this.de.parseObjectColon();
+        return deserializeValue(this.de);
       case TableKind.NumericMap:
-        return this.de.parseNumericMapColon();
+        this.de.parseNumericMapColon();
+        return deserializeValue(this.de);
     }
   }
 }
 
-
-export class AnyVisitor extends Visitor<any, Nuan5JsonDeserializer>{
-  override visitBool(value: boolean): any{
-    return value;
-  }
-  override visitNumber(value: number): any{
-    return value;
-  }
-  override visitBigint(value: bigint): any{
-    return value;
-  }
-  override visitString(value: string): any{
-    return value;
-  }
-  override visitNone(): any{
-    return null;
-  }
-  override visitSome(de: Nuan5JsonDeserializer): any{
-    return de.deserializeAny(this);
-  }
-  override visitSeq(seq: Nuan5JsonSeqAccess): any{
-    let array = Array<any>();
-    while(seq.next()){
-      const item = seq.de.deserializeAny(this);
-      array.push(item);
-    }
-    return array;
-  }
-  override visitMap(map: Nuan5JsonMapAccess): any{
-    switch(map.kind){
-      case TableKind.Array: {
-        let m = new Map<number, any>();
-        let index = 0;
-        while(map.nextKey()){
-          index++;
-          map.nextValue();
-          m.set(index, map.de.deserializeAny(this));
-        }
-        return m;
-      }
-      case TableKind.Object: {
-        const m: Record<string, any> = {};
-        while(map.nextKey()){
-          const key = map.de.deserializeString(this);
-          map.nextValue();
-          m[key] = map.de.deserializeAny(this);
-        }
-        return m;
-      }  
-      case TableKind.NumericMap: {
-        let m = new Map<number, any>();
-        while(map.nextKey()){
-          const key = map.de.deserializeNumber(this);
-          map.nextValue();
-          m.set(key, map.de.deserializeAny(this));
-        }
-        return m;
-      }  
-    }
-  }
-}

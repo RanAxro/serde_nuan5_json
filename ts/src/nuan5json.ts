@@ -1,9 +1,9 @@
 import { NumericMapFeature, PrettyFormatter, CompactFormatter, Nuan5JsonSerializer } from "./ser";
-import { Nuan5JsonDeserializer, AnyVisitor } from "./de";
+import { Nuan5JsonDeserializer } from "./de";
+import { ANY_VISITOR } from "./de_base";
 
 export namespace Nuan5Json{
   export const COMPACTFORMATTER = new CompactFormatter();
-  export const ANYVISITOR = new AnyVisitor();
 
   export interface SerializeOptions{
     pretty?: boolean;
@@ -27,6 +27,6 @@ export namespace Nuan5Json{
 
   export function deserialize(value: string, options: DeserializeOptions = {}): unknown{
     const de = new Nuan5JsonDeserializer(value, options.remainingDepth);
-    return de.deserializeAny(ANYVISITOR);
+    return de.deserializeAny(ANY_VISITOR);
   }
 }
