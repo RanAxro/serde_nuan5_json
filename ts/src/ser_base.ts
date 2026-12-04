@@ -20,17 +20,27 @@ export abstract class Serializer{
   abstract serializeMap(len: number): SerializeMap;
 }
 
+export type SerializeElement<T> = (serializer: Serializer, element: T) => void;
+export const SERIALIZE_ANY_ELEMENT: SerializeElement<any> = (ser, el) => ser.serializeAny(el);
+export const SERIALIZE_BOOL_ELEMENT: SerializeElement<boolean> = (ser, el) => ser.serializeBool(el);
+export const SERIALIZE_NUMBER_ELEMENT: SerializeElement<number> = (ser, el) => ser.serializeNumber(el);
+export const SERIALIZE_BIGINT_ELEMENT: SerializeElement<bigint> = (ser, el) => ser.serializeBigint(el);
+export const SERIALIZE_STRING_ELEMENT: SerializeElement<string> = (ser, el) => ser.serializeString(el);
+export const SERIALIZE_NONE_ELEMENT: SerializeElement<null | undefined> = (ser, _el) => ser.serializeNone();
+export const SERIALIZE_SYMBOL_ELEMENT: SerializeElement<symbol> = (ser, el) => ser.serializeSymbol(el);
+export const SERIALIZE_DATE_ELEMENT: SerializeElement<Date> = (ser, el) => ser.serializeDate(el);
+
 export abstract class SerializeSeq{
   abstract inspect(element: unknown): boolean;
-  abstract serializeElement<T>(element: T, serializeElement: (serializer: Serializer, element: T) => void): void;
+  abstract serializeElement<T>(element: T, serializeElement: SerializeElement<T>): void;
   abstract end(): void;
 }
 
 export abstract class SerializeMap{
   abstract inspect(key: unknown, value: unknown): boolean;
   abstract serializeEntry<K, V>(
-    key: K, serializeKey: (serializer: Serializer, key: K) => void,
-    value: V, serializeValue: (serializer: Serializer, value: V) => void,
+    key: K, serializeKey: SerializeElement<K>,
+    value: V, serializeValue: SerializeElement<V>,
   ): void;
   abstract end(): void;
 }

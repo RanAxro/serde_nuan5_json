@@ -1,7 +1,6 @@
-import { assert } from "./utils/assert";
 import { getType } from "./utils/get_type";
 import { SerDeError, SerDeErrorCode } from "./error";
-import { SerializeMap, SerializeSeq, Serializer } from "./ser_base";
+import { SERIALIZE_ANY_ELEMENT, SERIALIZE_NONE_ELEMENT, SerializeMap, SerializeSeq, Serializer, type SerializeElement } from "./ser_base";
 
 
 export enum NumericMapFeature{
@@ -67,7 +66,7 @@ export class Nuan5JsonSerializer extends Serializer{
       if(!serializeSeq.inspect(value[i])) break;
     }
     for(let i = 0; i < value.length; i++){
-      serializeSeq.serializeElement(value[i], (serializer, element) => serializer.serializeAny(element));
+      serializeSeq.serializeElement(value[i], SERIALIZE_ANY_ELEMENT);
     }
     serializeSeq.end();
   }
@@ -78,7 +77,7 @@ export class Nuan5JsonSerializer extends Serializer{
       if(!serializeSeq.inspect(item)) break;
     }
     for(const item of value){
-      serializeSeq.serializeElement(item, (serializer, element) => serializer.serializeAny(element));
+      serializeSeq.serializeElement(item, SERIALIZE_ANY_ELEMENT);
     }
     serializeSeq.end();
   }
@@ -90,8 +89,8 @@ export class Nuan5JsonSerializer extends Serializer{
     }
     for(const entry of value){
       serializeMap.serializeEntry(
-        entry[0], (serializer, key) => serializer.serializeAny(key),
-        entry[1], (serializer, value) => serializer.serializeAny(value),
+        entry[0], SERIALIZE_ANY_ELEMENT,
+        entry[1], SERIALIZE_ANY_ELEMENT,
       );
     }
     serializeMap.end();
@@ -109,8 +108,8 @@ export class Nuan5JsonSerializer extends Serializer{
     for(let i = 0; i < len; i++){
       const key = keys[i]!;
       serializeMap.serializeEntry(
-        key, (serializer, key) => serializer.serializeAny(key),
-        record[key], (serializer, value) => serializer.serializeAny(value),
+        key, SERIALIZE_ANY_ELEMENT,
+        record[key], SERIALIZE_ANY_ELEMENT,
       );
     }
     serializeMap.end();
@@ -172,7 +171,7 @@ export class Nuan5JsonSerializer extends Serializer{
     this.output = this.formatter.writeNull(this.output);
   }
   /* @inline */
-  override serializeSymbol(value: symbol): void{
+  override serializeSymbol(_value: symbol): void{
     this.output = this.formatter.writeNull(this.output);
   }
   /* @inline */
@@ -220,7 +219,7 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
     return false;
   }
 
-  override serializeElement<T>(element: T, serializeElement: (serializer: Serializer, element: T) => void): void{
+  override serializeElement<T>(element: T, serializeElement: SerializeElement<T>): void{
     this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
     serializeElement(this.ser, element);
     this.ser.output = this.ser.formatter.endArrayValue(this.ser.output);
@@ -239,13 +238,16 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   protected mapKind = MapKind.NumericMap;
   protected toSeq = true;
   protected max = 0;
-  protected sparseMap = new Map<any, () => void>();
+  protected asSeq: any[];
+  protected asSeqSerialize: SerializeElement<any>[];
 
   constructor(ser: Nuan5JsonSerializer, len: number){
     super();
     this.ser = ser;
     this.state = State.First;
     this.len = len;
+    this.asSeq = new Array(this.ser.sparseThreshold).fill(undefined);
+    this.asSeqSerialize = new Array(this.ser.sparseThreshold).fill(undefined);
   }
 
   override inspect(key: unknown, value: unknown): boolean{
@@ -277,11 +279,12 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   }
 
   override serializeEntry<K, V>(
-    key: K, serializeKey: (serializer: Serializer, key: K) => void,
-    value: V, serializeValue: (serializer: Serializer, value: V) => void,
+    key: K, serializeKey: SerializeElement<K>,
+    value: V, serializeValue: SerializeElement<V>,
   ): void{
     if(this.toSeq){
-      this.sparseMap.set(key, () => serializeValue(this.ser, value));
+      this.asSeq[key as number - 1] = value;
+      this.asSeqSerialize[key as number - 1] = serializeValue;
       return;
     }
     
@@ -319,11 +322,12 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   serializeSparseMap(): void{
     const serializeSeq = this.ser.serializeSeq(this.max);
     for(let i = 0; i < this.max; i++){
-      const serialize = this.sparseMap.get(i + 1);
+      const value = this.asSeq[i];
+      const serialize = this.asSeqSerialize[i];
       if(serialize === undefined){
-        serializeSeq.serializeElement(null, (serializer, _) => serializer.serializeNone());
+        serializeSeq.serializeElement(null, SERIALIZE_NONE_ELEMENT);
       }else{
-        serializeSeq.serializeElement(null, (_, __) => serialize());
+        serializeSeq.serializeElement(value, serialize);
       }
     }
     serializeSeq.end();
@@ -342,35 +346,6 @@ class Nuan5JsonSerializeMap extends SerializeMap{
     }
   }
 }
-
-class SparseMapKeySerializer extends Serializer{
-  override serializeAny(_value: any): void{}
-  override serializeBool(_value: boolean): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  override serializeNumber(_value: number): void{}
-  override serializeBigint(_value: bigint): void{}
-  override serializeString(_value: string): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  override serializeNone(): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  override serializeSymbol(_value: symbol): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  override serializeDate(_value: Date): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  override serializeSeq(_len: number): SerializeSeq{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  override serializeMap(_len: number): SerializeMap{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-}
-
-const SPARSE_MAP_KEY_SERIALIZER = new SparseMapKeySerializer();
 
 class MapKeySerializer extends Serializer{
   ser: Nuan5JsonSerializer;
