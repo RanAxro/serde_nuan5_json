@@ -275,6 +275,8 @@ class Nuan5JsonSerializeMap extends SerializeMap{
       this.asSeqSerialize[key as number - 1] = serializeValue;
       return;
     }
+
+    if(value === undefined) return;
     
     switch(this.mapKind){
       case MapKind.Object:
