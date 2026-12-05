@@ -1,5 +1,6 @@
 import { SerDeError, SerDeErrorCode, SerDeType } from "./error";
-import { Deserializer, Visitor, SeqAccess, MapAccess, type DeserializeElement, NumberDeserializer } from "./de_base";
+import { Deserializer, Visitor, SeqAccess, MapAccess, type DeserializeElement } from "./core/de/de";
+import { NumberDeserializer } from "./core/de/value";
 
 
 export interface Position{
@@ -593,6 +594,7 @@ export class MapKeyDeserializer extends Deserializer{
   }
 
   override deserializeAny<T>(visitor: Visitor<T>): T{
+    this.de.discard();
     return visitor.visitString(this.de.parseString());
   }
   override deserializeBool<T>(visitor: Visitor<T>): T{

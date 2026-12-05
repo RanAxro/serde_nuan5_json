@@ -20,4 +20,14 @@ describe("deserialize", () => {
 
     expect(Nuan5Json.deserialize(input)).toEqual(test);
   });
+
+  it("deserialize object", () => {
+    const input = '{"left": 1, "right": 2}';
+    const test = new Map<string, any>([
+      ["left", 1],
+      ["right", 2],
+    ]);
+
+    expect(Nuan5Json.deserialize(input)).toEqual(test);
+  });
 });

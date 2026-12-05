@@ -1,6 +1,6 @@
 import { NumericMapFeature, PrettyFormatter, CompactFormatter, Nuan5JsonSerializer } from "./ser";
 import { Nuan5JsonDeserializer } from "./de";
-import { ANY_VISITOR } from "./de_base";
+import { ANY_VISITOR } from "./core/de/impl";
 
 export namespace Nuan5Json{
   export const COMPACTFORMATTER = new CompactFormatter();

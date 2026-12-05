@@ -8,7 +8,6 @@ export {
 } from "./ser";
 export * from "./ser_base";
 export {
-  AnyVisitor,
   Nuan5JsonDeserializer,
   Nuan5JsonMapAccess,
   Nuan5JsonSeqAccess,

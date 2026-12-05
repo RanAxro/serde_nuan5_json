@@ -1,6 +1,7 @@
 import { getType } from "./utils/get_type";
 import { SerDeError, SerDeErrorCode } from "./error";
-import { SERIALIZE_ANY_ELEMENT, SERIALIZE_NONE_ELEMENT, SerializeMap, SerializeSeq, Serializer, type SerializeElement } from "./ser_base";
+import { SerializeMap, SerializeSeq, Serializer, type SerializeElement } from "./core/ser/ser";
+import { SERIALIZE_ANY_ELEMENT, SERIALIZE_DATE_ELEMENT, SERIALIZE_NONE_ELEMENT } from "./core/ser/impl";
 
 
 export enum NumericMapFeature{
@@ -53,7 +54,7 @@ export class Nuan5JsonSerializer extends Serializer{
   }
   /* @inline */
   serializeAnyDate(value: Date): void{
-    this.serializeDate(value);
+    SERIALIZE_DATE_ELEMENT(this, value);
   }
   /* @inline */
   serializeAnyArray(value: Array<any>): void{
@@ -159,14 +160,6 @@ export class Nuan5JsonSerializer extends Serializer{
   /* @inline */
   override serializeSymbol(_value: symbol): void{
     this.output = this.formatter.writeNull(this.output);
-  }
-  /* @inline */
-  override serializeDate(value: Date): void{
-    if(Number.isNaN(value.getTime())){
-      this.output = this.formatter.writeNull(this.output);
-    }else{
-      this.output = this.formatter.writeString(this.output, value.toISOString());
-    }
   }
   /* @inline */
   override serializeSeq(len: number): SerializeSeq{
