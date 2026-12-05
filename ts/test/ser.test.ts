@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
-import { SerDeError, SerDeErrorCode } from "../src/error";
+import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "../src/error";
 
 describe("serialize", () => {
   it.each([
@@ -64,6 +64,6 @@ describe("serialize", () => {
   it("rejects unsupported Map keys", () => {
     const input = new Map<unknown, string>([[true, "invalid"]]);
 
-    expect(() => Nuan5Json.serialize(input)).toThrow(SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber));
+    expect(() => Nuan5Json.serialize(input)).toThrow(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   });
 });

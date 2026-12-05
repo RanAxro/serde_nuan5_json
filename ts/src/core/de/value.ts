@@ -1,5 +1,11 @@
-import { Deserializer, Visitor } from "./de";
+import { Deserializer, DeserializerRecord, type Visitor } from "./de";
 
+
+export class NoneDeserializerRecord extends DeserializerRecord{
+  override restore(): void{}
+}
+
+export const NONE_DESERIALIZER_RECORD = new NoneDeserializerRecord();
 
 export abstract class ValueDeserializer<T> extends Deserializer{
   protected readonly value: T;
@@ -7,6 +13,10 @@ export abstract class ValueDeserializer<T> extends Deserializer{
   constructor(value: T){
     super();
     this.value = value;
+  }
+
+  override record(): DeserializerRecord{
+    return NONE_DESERIALIZER_RECORD;
   }
 
   abstract override deserializeAny<T>(visitor: Visitor<T>): T;

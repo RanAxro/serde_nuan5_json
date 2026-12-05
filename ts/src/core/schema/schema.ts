@@ -1,9 +1,10 @@
-import { Serializer, type SerializeElement } from "../ser/ser";
-import { Deserializer, type DeserializeElement } from "../de/de";
+import type { Serializer, SerializeElement } from "../ser/ser";
+import type { Deserializer, DeserializeElement } from "../de/de";
 
 
 export interface Schema<TInfer = unknown>{
   _inferType: TInfer;
+  _inspect(value: unknown): boolean;
   _serialize(serializer: Serializer, value: TInfer): void;
   _deserialize(deserializer: Deserializer): TInfer;
   _miss(): TInfer | undefined;

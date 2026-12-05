@@ -1,5 +1,5 @@
 import { getType } from "./utils/get_type";
-import { SerDeError, SerDeErrorCode } from "./error";
+import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "./error";
 import { SerializeMap, SerializeSeq, Serializer, type SerializeElement } from "./core/ser/ser";
 import { SERIALIZE_ANY_ELEMENT, SERIALIZE_DATE_ELEMENT, SERIALIZE_NONE_ELEMENT } from "./core/ser/impl";
 
@@ -354,19 +354,19 @@ class MapKeySerializer extends Serializer{
     }else if(typeof value === "string"){
       this.serializeString(value);
     }else{
-      throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
     }
   }
   /* @inline */
   override serializeBool(_value: boolean): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeNumber(value: number): void{
     if(Number.isFinite(value)){
       this.ser.serializeString(value + "");
     }else{
-      throw SerDeError.code(SerDeErrorCode.KeyMustBeFinite);
+      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeFinite);
     }
   }
   /* @inline */
@@ -379,23 +379,19 @@ class MapKeySerializer extends Serializer{
   }
   /* @inline */
   override serializeNone(): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeSymbol(_value: symbol): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  /* @inline */
-  override serializeDate(value: Date): void{
-    this.ser.serializeDate(value);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeSeq(_len: number): SerializeSeq{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeMap(_len: number): SerializeMap{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
 }
 
@@ -414,19 +410,19 @@ class NumericMapKeySerializer extends Serializer{
     }else if(typeof value === "bigint"){
       this.serializeBigint(value);
     }else{
-      throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
     }
   }
   /* @inline */
   override serializeBool(_value: boolean): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeNumber(value: number): void{
     if(Number.isFinite(value)){
       this.ser.serializeNumber(value);
     }else{
-      throw SerDeError.code(SerDeErrorCode.KeyMustBeFinite);
+      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeFinite);
     }
   }
   /* @inline */
@@ -435,27 +431,23 @@ class NumericMapKeySerializer extends Serializer{
   }
   /* @inline */
   override serializeString(_value: string): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeNone(): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeSymbol(_value: symbol): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
-  }
-  /* @inline */
-  override serializeDate(_value: Date): void{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeSeq(_len: number): SerializeSeq{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
   /* @inline */
   override serializeMap(_len: number): SerializeMap{
-    throw SerDeError.code(SerDeErrorCode.KeyMustBeAStringOrANumber);
+    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
   }
 }
 

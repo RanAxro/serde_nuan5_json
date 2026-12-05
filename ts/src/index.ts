@@ -6,13 +6,20 @@ export {
   CompactFormatter,
   PrettyFormatter,
 } from "./ser";
-export * from "./ser_base";
+export * from "./core/ser/ser";
 export {
   Nuan5JsonDeserializer,
   Nuan5JsonMapAccess,
   Nuan5JsonSeqAccess,
   TableKind,
 } from "./de";
-export * from "./de_base";
+export * from "./core/de/de";
+export * from "./core/error";
+export * from "./core/schema/schema";
+export * from "./core/schema/impl";
 export { Nuan5Json } from "./nuan5json";
-export { SerDeError, SerDeErrorCode, SerDeType } from "./error";
+export {
+  Nuan5JsonSerdeError,
+  Nuan5JsonSerdeErrorCode,
+  Nuan5JsonSerdeType,
+} from "./error";

@@ -1,4 +1,4 @@
-export enum SerDeErrorCode{
+export enum Nuan5JsonSerdeErrorCode{
   InvalidType,
   ExpectedSomeValue,
   ExpectedSomeIdent,
@@ -32,7 +32,7 @@ export enum SerDeErrorCode{
   RecursionLimitExceeded,
 }
 
-export enum SerDeType{
+export enum Nuan5JsonSerdeType{
   Boolean,
   Number,
   Bigint,
@@ -42,21 +42,22 @@ export enum SerDeType{
   Object,
 }
 
-export class SerDeError extends Error{
+export class Nuan5JsonSerdeError extends Error{
   readonly column: number;
   readonly line: number;
-  readonly code: SerDeErrorCode;
-  readonly expected: SerDeType | undefined;
-  readonly unexpected: SerDeType | undefined;
+  readonly code: Nuan5JsonSerdeErrorCode;
+  readonly expected: Nuan5JsonSerdeType | undefined;
+  readonly unexpected: Nuan5JsonSerdeType | undefined;
 
   constructor(
     column: number,
     line: number,
-    code: SerDeErrorCode,
-    expected: SerDeType | undefined = undefined,
-    unexpected: SerDeType | undefined = undefined,
+    code: Nuan5JsonSerdeErrorCode,
+    expected: Nuan5JsonSerdeType | undefined = undefined,
+    unexpected: Nuan5JsonSerdeType | undefined = undefined,
   ){
     super();
+    this.name = "Nuan5JsonSerdeError";
     this.column = column;
     this.line = line;
     this.code = code;
@@ -64,15 +65,26 @@ export class SerDeError extends Error{
     this.unexpected = unexpected;
   }
 
-  static code(code: SerDeErrorCode): SerDeError{
-    return new SerDeError(0, 0, code);
+  static code(code: Nuan5JsonSerdeErrorCode): Nuan5JsonSerdeError{
+    return new Nuan5JsonSerdeError(0, 0, code);
   }
 
-  static syntax(code: SerDeErrorCode, column: number, line: number): SerDeError{
-    return new SerDeError(column, line, code);
+  static syntax(code: Nuan5JsonSerdeErrorCode, column: number, line: number): Nuan5JsonSerdeError{
+    return new Nuan5JsonSerdeError(column, line, code);
   }
 
-  static invalidType(expected: SerDeType, unexpected: SerDeType, column: number, line: number): SerDeError{
-    return new SerDeError(column, line, SerDeErrorCode.InvalidType, expected, unexpected);
+  static invalidType(
+    expected: Nuan5JsonSerdeType,
+    unexpected: Nuan5JsonSerdeType,
+    column: number,
+    line: number,
+  ): Nuan5JsonSerdeError{
+    return new Nuan5JsonSerdeError(
+      column,
+      line,
+      Nuan5JsonSerdeErrorCode.InvalidType,
+      expected,
+      unexpected,
+    );
   }
 }

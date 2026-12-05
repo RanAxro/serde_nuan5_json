@@ -1,7 +1,8 @@
 import type { Schema, Infer, Serde } from "./schema";
-import { Serializer, type SerializeElement } from "../ser/ser";
+import { SerdeError, SerdeErrorCode } from "../error";
+import type { Serializer, SerializeElement } from "../ser/ser";
 import { SERIALIZE_STRING_ELEMENT, SERIALIZE_DATE_ELEMENT, SERIALIZE_REGEXP_ELEMENT } from "../ser/impl";
-import { Deserializer, type DeserializeElement, Visitor, MapAccess, SeqAccess } from "../de/de";
+import { Visitor, type Deserializer, type DeserializeElement, type MapAccess, type SeqAccess } from "../de/de";
 import {
   OptionVisitor,
   ANY_VISITOR,
@@ -17,6 +18,10 @@ import {
 
 class AnySchema implements Schema<any>{
   _inferType!: any;
+
+  _inspect(): boolean{
+    return true;
+  }
 
   _serialize(serializer: Serializer, value: any): void{
     serializer.serializeAny(value);
@@ -38,6 +43,10 @@ class AnySchema implements Schema<any>{
 class UnknownSchema implements Schema<unknown>{
   _inferType!: unknown;
 
+  _inspect(): boolean{
+    return true;
+  }
+
   _serialize(serializer: Serializer, value: unknown): void{
     serializer.serializeAny(value);
   }
@@ -57,6 +66,10 @@ class UnknownSchema implements Schema<unknown>{
 
 class BoolSchema implements Schema<boolean>{
   _inferType!: boolean;
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "boolean";
+  }
 
   _serialize(serializer: Serializer, value: boolean): void{
     serializer.serializeBool(value);
@@ -89,7 +102,11 @@ class BoolSchema implements Schema<boolean>{
 
 class NumberSchema implements Schema<number>{
   _inferType!: number;
-  
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "number";
+  }
+
   _serialize(serializer: Serializer, value: number): void{
     serializer.serializeNumber(value);
   }
@@ -121,7 +138,11 @@ class NumberSchema implements Schema<number>{
 
 class BigintSchema implements Schema<bigint>{
   _inferType!: bigint;
-  
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "bigint";
+  }
+
   _serialize(serializer: Serializer, value: bigint): void{
     serializer.serializeBigint(value);
   }
@@ -153,6 +174,10 @@ class BigintSchema implements Schema<bigint>{
 
 class StringSchema implements Schema<string>{
   _inferType!: string;
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "string";
+  }
 
   _serialize(serializer: Serializer, value: string): void{
     serializer.serializeString(value);
@@ -186,6 +211,10 @@ class StringSchema implements Schema<string>{
 class DateSchema implements Schema<Date>{
   _inferType!: Date;
 
+  _inspect(value: unknown): boolean{
+    return value instanceof Date && !Number.isNaN(value.getTime());
+  }
+
   _serialize(serializer: Serializer, value: Date): void{
     return SERIALIZE_DATE_ELEMENT(serializer, value);
   }
@@ -217,6 +246,10 @@ class DateSchema implements Schema<Date>{
 
 class RegExpSchema implements Schema<RegExp>{
   _inferType!: RegExp;
+
+  _inspect(value: unknown): boolean{
+    return value instanceof RegExp;
+  }
 
   _serialize(serializer: Serializer, value: RegExp): void{
     return SERIALIZE_REGEXP_ELEMENT(serializer, value);
@@ -251,6 +284,10 @@ class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
   _inferType!: Infer<T>[];
 
   constructor(private item: T){}
+
+  _inspect(value: unknown): boolean{
+    return Array.isArray(value) && value.every(element => this.item._inspect(element));
+  }
 
   _serialize(serializer: Serializer, value: Infer<T>[]): void{
     const serializeSeq = serializer.serializeSeq(value.length);
@@ -314,6 +351,18 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
   
   constructor(public shape: T){}
 
+  _inspect(value: unknown): boolean{
+    if(value === null || typeof value !== "object" || Array.isArray(value)) return false;
+
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(this.shape);
+    for(let i = 0; i < keys.length; i++){
+      const key = keys[i]!;
+      if(!this.shape[key]!._inspect(record[key])) return false;
+    }
+    return true;
+  }
+
   _serialize(serializer: Serializer, value: { [K in keyof T]: Infer<T[K]> }): void{
     const keys = Object.keys(this.shape) as (keyof T)[];
     const serializeMap = serializer.serializeMap(keys.length);
@@ -346,7 +395,10 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
           const valueSchema = this.shape[key];
           if(valueSchema === undefined){
             if(this.isDenyUnknownFields){
-              throw Error("Unexcepted Field: " + key);
+              throw SerdeError.code(
+                SerdeErrorCode.UnexpectedField,
+                "Unexpected Field: " + key,
+              );
             }
             continue;
           }
@@ -442,6 +494,14 @@ class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
 
   constructor(private item: T){}
 
+  _inspect(value: unknown): boolean{
+    if(!(value instanceof Set)) return false;
+    for(const element of value){
+      if(!this.item._inspect(element)) return false;
+    }
+    return true;
+  }
+
   _serialize(serializer: Serializer, value: Set<Infer<T>>): void{
     const serializeSeq = serializer.serializeSeq(value.size);
     for(const element of value){
@@ -499,6 +559,14 @@ class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<
 
   constructor(private key: K, private value: V){}
 
+  _inspect(value: unknown): boolean{
+    if(!(value instanceof Map)) return false;
+    for(const [key, element] of value){
+      if(!this.key._inspect(key) || !this.value._inspect(element)) return false;
+    }
+    return true;
+  }
+
   _serialize(serializer: Serializer, value: Map<Infer<K>, Infer<V>>): void{
     const serializeMap = serializer.serializeMap(value.size);
     for(const entry of value){
@@ -555,11 +623,74 @@ class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<
   }
 }
 
+class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[number]>>{
+  _inferType!: Infer<T[number]>;
+
+  constructor(private variants: T){}
+
+  _inspect(value: unknown): boolean{
+    return this.variants.some(variant => variant._inspect(value));
+  }
+
+  _serialize(serializer: Serializer, value: Infer<T[number]>): void{
+    const variant = this.variants.find(schema => schema._inspect(value));
+    if(variant === undefined){
+      throw SerdeError.code(SerdeErrorCode.NoMatchingUnionVariant);
+    }
+
+    const serialize = variant._serialize as (
+      serializer: Serializer,
+      value: Infer<T[number]>,
+    ) => void;
+    serialize(serializer, value);
+  }
+
+  _deserialize(deserializer: Deserializer): Infer<T[number]>{
+    const record = deserializer.record();
+
+    for(const variant of this.variants){
+      try{
+        const value = variant._deserialize(deserializer);
+        if(variant._inspect(value)) return value as Infer<T[number]>;
+      }catch{
+        // Try the next variant from the same parser position.
+      }
+      record.restore();
+    }
+
+    throw SerdeError.code(SerdeErrorCode.NoMatchingUnionVariant);
+  }
+
+  _miss(): Infer<T[number]> | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: Infer<T[number]>){
+    return new DefaultSchema<Infer<T[number]>, this>(this, value);
+  }
+
+  serdeWith(serde: Serde<Infer<T[number]>>){
+    return new SerdeSchema<this>(this, serde.ser, serde.de);
+  }
+}
+
 
 class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>{
   _inferType!: T["_inferType"] | null;
 
   constructor(private inner: T){}
+
+  _inspect(value: unknown): boolean{
+    return value === null || this.inner._inspect(value);
+  }
 
   _serialize(serializer: Serializer, value: T["_inferType"] | null): void{
     if(value === null){
@@ -595,6 +726,10 @@ class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferType"]>{
 
   constructor(private inner: T, private value: V){}
 
+  _inspect(value: unknown): boolean{
+    return this.inner._inspect(value);
+  }
+
   _serialize(serializer: Serializer, value: T["_inferType"]): void{
     this.inner._serialize(serializer, value);
   }
@@ -616,6 +751,10 @@ class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] | undef
   _inferType!: T["_inferType"] | undefined;
 
   constructor(private inner: T){}
+
+  _inspect(value: unknown): boolean{
+    return value === undefined || this.inner._inspect(value);
+  }
 
   _serialize(serializer: Serializer, value: T["_inferType"] | undefined): void{
     if(value === undefined){
@@ -646,6 +785,10 @@ class SerdeSchema<T extends Schema> implements Schema<T["_inferType"]>{
     private serialize: SerializeElement<T["_inferType"]> | undefined,
     private deserialize: DeserializeElement<T["_inferType"]> | undefined,
   ){}
+
+  _inspect(value: unknown): boolean{
+    return this.inner._inspect(value);
+  }
 
   _serialize(serializer: Serializer, value: T["_inferType"]): void{
     if(this.serialize === undefined){
@@ -712,4 +855,10 @@ export function set<T extends Schema>(item: T){
 }
 export function map<K extends Schema, V extends Schema>(key: K, value: V){
   return new MapSchema(key, value);
+}
+/**
+ * Creates an untagged union. Variants are tried in declaration order.
+ */
+export function union<const T extends readonly [Schema, ...Schema[]]>(...variants: T){
+  return new UnionSchema(variants);
 }

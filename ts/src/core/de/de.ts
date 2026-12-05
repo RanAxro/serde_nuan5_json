@@ -1,4 +1,9 @@
+import { SerdeError, SerdeErrorCode } from "../error";
+
+
 export abstract class Deserializer{
+  abstract record(): DeserializerRecord;
+
   abstract deserializeAny<T>(visitor: Visitor<T>): T;
   abstract deserializeBool<T>(visitor: Visitor<T>): T;
   abstract deserializeNumber<T>(visitor: Visitor<T>): T;
@@ -11,29 +16,33 @@ export abstract class Deserializer{
 
 export abstract class Visitor<T>{
   visitBool(value: boolean): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitNumber(value: number): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitBigint(value: bigint): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitString(value: string): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitNone(): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitSome(de: Deserializer): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitSeq(seq: SeqAccess): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
   visitMap(map: MapAccess): T{
-    throw Error();
+    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
   }
+}
+
+export abstract class DeserializerRecord{
+  abstract restore(): void;
 }
 
 export type DeserializeElement<T> = (deserializer: Deserializer) => T;
