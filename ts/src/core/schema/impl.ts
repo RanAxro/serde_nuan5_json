@@ -1,5 +1,5 @@
-import type { Schema, Infer, Serde } from "./schema";
-import { err, ok, SerdeError, SerdeErrorCode, type Result } from "../error";
+import type { Schema, Infer, Serde, Primitive } from "./schema";
+import { SerdeError, SerdeErrorCode, type Result, err, ok, map as mapResult } from "../error";
 import type { Serializer, Serialize } from "../ser/ser";
 import { SERIALIZE_STRING, SERIALIZE_DATE, SERIALIZE_REGEXP } from "../ser/impl";
 import { Visitor, type Deserializer, type Deserialize, type MapAccess, type SeqAccess } from "../de/de";
@@ -10,6 +10,7 @@ import {
   NUMBER_VISITOR,
   BIGINT_VISITOR,
   STRING_VISITOR,
+  NONE_VISITOR,
   DESERIALIZE_STRING,
   DESERIALIZE_DATE,
   DESERIALIZE_REGEXP,
@@ -35,6 +36,10 @@ class AnySchema implements Schema<any>{
     return undefined;
   }
 
+  error(value: unknown){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<any>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -57,6 +62,10 @@ class UnknownSchema implements Schema<unknown>{
 
   _miss(): unknown{
     return undefined;
+  }
+
+  error(value: unknown){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<unknown>){
@@ -95,6 +104,14 @@ class BoolSchema implements Schema<boolean>{
     return new DefaultSchema(this, value);
   }
 
+  invalid(value: boolean = false){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: boolean = false){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<boolean>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -129,6 +146,14 @@ class NumberSchema implements Schema<number>{
 
   default(value: number = 0){
     return new DefaultSchema(this, value);
+  }
+
+  invalid(value: number = 0){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: number = 0){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<number>){
@@ -167,6 +192,14 @@ class BigintSchema implements Schema<bigint>{
     return new DefaultSchema(this, value);
   }
 
+  invalid(value: bigint = BigInt(0)){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: bigint = BigInt(0)){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<bigint>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -201,6 +234,14 @@ class StringSchema implements Schema<string>{
 
   default(value: string = ""){
     return new DefaultSchema(this, value);
+  }
+
+  invalid(value: string = ""){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: string = ""){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<string>){
@@ -239,6 +280,14 @@ class DateSchema implements Schema<Date>{
     return new DefaultSchema(this, value);
   }
 
+  invalid(value: Date){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: Date){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<Date>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -273,6 +322,14 @@ class RegExpSchema implements Schema<RegExp>{
 
   default(value: RegExp){
     return new DefaultSchema(this, value);
+  }
+
+  invalid(value: RegExp){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: RegExp){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<RegExp>){
@@ -341,6 +398,14 @@ class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
 
   default(value: Infer<T>[] = []){
     return new DefaultSchema(this, value);
+  }
+
+  invalid(value: Infer<T>[] = []){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: Infer<T>[] = []){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<Infer<T>[]>){
@@ -574,6 +639,14 @@ class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
     return new DefaultSchema(this, value);
   }
 
+  invalid(value: Set<Infer<T>> = new Set()){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: Set<Infer<T>> = new Set()){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<Set<Infer<T>>>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -653,6 +726,14 @@ class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<
     return new DefaultSchema(this, value);
   }
 
+  invalid(value: Map<Infer<K>, Infer<V>> = new Map()){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: Map<Infer<K>, Infer<V>> = new Map()){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<Map<Infer<K>, Infer<V>>>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -712,8 +793,234 @@ class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[number]
     return new DefaultSchema<Infer<T[number]>, this>(this, value);
   }
 
+  invalid(value: Infer<T[number]>){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: Infer<T[number]>){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<Infer<T[number]>>){
     return new SerdeSchema<this>(this, serde.ser, serde.de);
+  }
+}
+
+
+class NullSchema implements Schema<null>{
+  _inferType!: null;
+
+  _inspect(value: unknown): boolean{
+    return value === null;
+  }
+
+  _serialize(serializer: Serializer): Result<void, Error>{
+    return serializer.serializeNone();
+  }
+
+  _deserialize(deserializer: Deserializer): Result<null, Error>{
+    return deserializer.deserializeOption(NONE_VISITOR);
+  }
+
+  _miss(): null | undefined{
+    return undefined;
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(){
+    return new DefaultSchema(this, null);
+  }
+
+  invalid(){
+    return new InvalidSchema(this, null);
+  }
+
+  error(){
+    return new ErrorSchema(this, null);
+  }
+
+  serdeWith(serde: Serde<null>){
+    return new SerdeSchema(this, serde.ser, serde.de);
+  }
+}
+
+class UndefinedSchema implements Schema<undefined>{
+  _inferType!: undefined;
+
+  _inspect(value: unknown): boolean{
+    return value === undefined;
+  }
+
+  _serialize(serializer: Serializer): Result<void, Error>{
+    return serializer.serializeNone();
+  }
+
+  _deserialize(deserializer: Deserializer): Result<undefined, Error>{
+    return mapResult(deserializer.deserializeOption(NONE_VISITOR), (_) => undefined);
+  }
+
+  _miss(): undefined{
+    return undefined;
+  }
+
+  default(){
+    return new DefaultSchema(this, undefined);
+  }
+
+  invalid(){
+    return new InvalidSchema(this, undefined);
+  }
+
+  error(){
+    return new ErrorSchema(this, undefined);
+  }
+
+  serdeWith(serde: Serde<undefined>){
+    return new SerdeSchema(this, serde.ser, serde.de);
+  }
+}
+
+class BoolLiteralSchema<T extends boolean> implements Schema<T>{
+  _inferType!: T;
+
+  constructor(public readonly value: T){}
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "boolean" && value === this.value;
+  }
+
+  _serialize(serializer: Serializer, value: T): Result<void, Error>{
+    return serializer.serializeBool(value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T, Error>{
+    const r1 = deserializer.deserializeBool(BOOL_VISITOR);
+    if(!r1.ok) return err(r1.error);
+    const bool = r1.data;
+
+    if(bool === this.value) return ok(bool as T);
+    return err(Error("Expected Boolean Literal: " + this.value + ", but: " + bool));
+  }
+
+  _miss(): T | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  invalid(value: T){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<T>){
+    return new SerdeSchema(this, serde.ser, serde.de);
+  }
+}
+
+class NumberLiteralSchema<T extends number> implements Schema<T>{
+  _inferType!: T;
+
+  constructor(public readonly value: T){}
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "number" && value === this.value;
+  }
+
+  _serialize(serializer: Serializer, value: T): Result<void, Error>{
+    return serializer.serializeNumber(value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T, Error>{
+    const r1 = deserializer.deserializeNumber(NUMBER_VISITOR);
+    if(!r1.ok) return err(r1.error);
+    const num = r1.data;
+
+    if(num === this.value) return ok(num as T);
+    return err(Error("Expected Number Literal: " + this.value + ", but: " + num));
+  }
+
+  _miss(): T | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  invalid(value: T){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<T>){
+    return new SerdeSchema(this, serde.ser, serde.de);
+  }
+}
+
+class StringLiteralSchema<T extends string> implements Schema<T>{
+  _inferType!: T;
+
+  constructor(public readonly value: T){}
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "string" && value === this.value;
+  }
+
+  _serialize(serializer: Serializer, value: T): Result<void, Error>{
+    return serializer.serializeString(value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T, Error>{
+    const r1 = deserializer.deserializeString(STRING_VISITOR);
+    if(!r1.ok) return err(r1.error);
+    const str = r1.data;
+
+    if(str === this.value) return ok(str as T);
+    return err(Error("Expected String Literal: " + this.value + ", but: " + str));
+  }
+
+  _miss(): T | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  invalid(value: T){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<T>){
+    return new SerdeSchema(this, serde.ser, serde.de);
   }
 }
 
@@ -751,6 +1058,14 @@ class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>
     return new DefaultSchema(this, value);
   }
 
+  invalid(value: T["_inferType"] | null){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T["_inferType"] | null){
+    return new ErrorSchema(this, value);
+  }
+
   serdeWith(serde: Serde<T["_inferType"] | null>){
     return new SerdeSchema<this>(this, serde.ser, serde.de);
   }
@@ -775,6 +1090,14 @@ class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferType"]>{
 
   _miss(): T["_inferType"] | undefined{
     return this.value;
+  }
+
+  invalid(value: T["_inferType"]){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T["_inferType"]){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<T["_inferType"]>){
@@ -805,6 +1128,14 @@ class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] | undef
 
   _miss(): T["_inferType"] | undefined{
     return undefined;
+  }
+
+  invalid(value: T["_inferType"] | undefined){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T["_inferType"] | undefined){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<T["_inferType"] | undefined>){
@@ -854,7 +1185,108 @@ class SerdeSchema<T extends Schema> implements Schema<T["_inferType"]>{
   }
 }
 
+/**
+ * When serializing and deserializing, if the target type does not match the specified type, the default value will be used instead.
+ */
+class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
+  _inferType!: T["_inferType"];
 
+  constructor(private inner: T, public readonly value: T["_inferType"]){}
+
+  _inspect(value: unknown): boolean{
+    return value === this.value || this.inner._inspect(value);
+  }
+
+  _serialize(serializer: Serializer, value: T["_inferType"]): Result<void, Error>{
+    const record = serializer.record();
+
+    const r1 = this.inner._serialize(serializer, value);
+    if(r1.ok) return r1;
+
+    record.restore();
+    return this.inner._serialize(serializer, this.value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T["_inferType"], Error>{
+    const record = deserializer.record();
+    const r1 = this.inner._deserialize(deserializer);
+    if(r1.ok) return r1;
+
+    record.restore();
+    const r2 = deserializer.deserializeAny(ANY_VISITOR);
+    if(!r2.ok) return err(r2.error);
+
+    return ok(this.value);
+  }
+
+  _miss(): T["_inferType"] | undefined{
+    return undefined;
+  }
+}
+
+/**
+ * `Please use this Schmea with caution. It will eliminate all errors and may yield unexpected results.`
+ * 
+ * * When serializing and deserializing, if any error occurs, the default values will be used as substitutes.
+ * * If the value cannot be properly serialized, this will result in the creation of an incorrect JSON data without throwing an error.
+ * * When deserializing, if the input data is in an invalid JSON format, the default values will be used, but unexpected values may be obtained.
+ */
+class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
+  _inferType!: T["_inferType"];
+
+  constructor(private inner: T, public readonly value: T["_inferType"]){}
+
+  _inspect(value: unknown): boolean{
+    return value === this.value || this.inner._inspect(value);
+  }
+
+  _serialize(serializer: Serializer, value: T["_inferType"]): Result<void, Error>{
+    const record = serializer.record();
+
+    const r1 = this.inner._serialize(serializer, value);
+    if(r1.ok) return r1;
+
+    record.restore();
+    const r2 = this.inner._serialize(serializer, this.value);
+    if(r2.ok) return r2;
+
+    record.restore();
+    const r3 = serializer.serializeAny(value);
+    if(r3.ok) return r3;
+
+    record.restore();
+    const r4 = serializer.serializeAny(this.value);
+    if(r4.ok) return r4;
+
+    return ok(void 0);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T["_inferType"], Error>{
+    const record = deserializer.record();
+
+    const r1 = this.inner._deserialize(deserializer);
+    if(r1.ok) return r1;
+
+    record.restore();
+    deserializer.deserializeAny(ANY_VISITOR);
+
+    return ok(this.value);
+  }
+
+  _miss(): T["_inferType"] | undefined{
+    return undefined;
+  }
+}
+
+
+export function literal<T extends Primitive>(literal: T){
+  switch(typeof literal){
+    case "undefined": return new UndefinedSchema();
+    case "boolean": return new BoolLiteralSchema(literal);
+    case "number": return new NumberLiteralSchema(literal);
+    case "string": return new StringLiteralSchema(literal);
+  }
+}
 export function any(){
   return new AnySchema();
 }
@@ -872,6 +1304,9 @@ export function bigint(){
 }
 export function string(){
   return new StringSchema();
+}
+export function none(){
+  return new NullSchema();
 }
 export function date(){
   return new DateSchema();

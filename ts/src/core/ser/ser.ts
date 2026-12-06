@@ -2,6 +2,8 @@ import type { Result } from "../error";
 
 
 export abstract class Serializer{
+  abstract record(): SerializerRecord;
+
   abstract serializeAny(value: any): Result<void, Error>;
   /* @inline */
   abstract serializeBool(value: boolean): Result<void, Error>;
@@ -19,6 +21,10 @@ export abstract class Serializer{
   abstract serializeSeq(len: number): Result<SerializeSeq, Error>;
   /* @inline */
   abstract serializeMap(len: number): Result<SerializeMap, Error>;
+}
+
+export abstract class SerializerRecord{
+  abstract restore(): void;
 }
 
 export type Serialize<T> = (serializer: Serializer, element: T) => Result<void, Error>;

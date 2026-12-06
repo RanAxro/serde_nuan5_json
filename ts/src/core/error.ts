@@ -33,3 +33,7 @@ export function unwarp<T, E extends Error>(result: Result<T, E>): T{
   if(result.ok) return result.data;
   throw result.error;
 }
+export function map<T, E extends Error, V>(result: Result<T, E>, op: (data: T) => V): Result<V, E>{
+  if(result.ok) return ok(op(result.data));
+  return err(result.error);
+}

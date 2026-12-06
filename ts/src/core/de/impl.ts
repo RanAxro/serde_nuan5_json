@@ -70,6 +70,11 @@ export class StringVisitor extends Visitor<string>{
     return ok(value);
   }
 }
+export class NoneVisitor extends Visitor<null>{
+  override visitNone(): Result<null, Error>{
+    return ok(null);
+  }
+}
 export class DateVisitor extends Visitor<Date>{
   override visitNumber(value: number): Result<Date, Error>{
     return ok(new Date(value));
@@ -150,6 +155,7 @@ export const BOOL_VISITOR = new BoolVisitor();
 export const NUMBER_VISITOR = new NumberVisitor();
 export const BIGINT_VISITOR = new BigintVisitor();
 export const STRING_VISITOR = new StringVisitor();
+export const NONE_VISITOR = new NoneVisitor();
 export const DATE_VISITOR = new DateVisitor();
 export const REGEXP_VISITOR = new RegExpVisitor();
 
@@ -158,6 +164,7 @@ export const DESERIALIZE_BOOL: Deserialize<boolean> = (de) => de.deserializeBool
 export const DESERIALIZE_NUMBER: Deserialize<number> = (de) => de.deserializeNumber(NUMBER_VISITOR);
 export const DESERIALIZE_BIGINT: Deserialize<bigint> = (de) => de.deserializeBigint(BIGINT_VISITOR);
 export const DESERIALIZE_STRING: Deserialize<string> = (de) => de.deserializeString(STRING_VISITOR);
+export const DESERIALIZE_NONE: Deserialize<null> = (de) => de.deserializeOption(NONE_VISITOR);
 export const DESERIALIZE_DATE: Deserialize<Date> = (de) => de.deserializeAny(DATE_VISITOR);
 export const DESERIALIZE_REGEXP: Deserialize<RegExp> = (de) => de.deserializeAny(REGEXP_VISITOR);
 

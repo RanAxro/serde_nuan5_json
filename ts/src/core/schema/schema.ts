@@ -17,3 +17,5 @@ export interface Serde<T>{
 }
 
 export type Infer<T extends Schema> = T["_inferType"];
+
+export type Primitive = undefined | boolean | number | string;

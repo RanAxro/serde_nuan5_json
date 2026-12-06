@@ -1,7 +1,7 @@
 import { getType } from "./utils/get_type";
 import { err, ok, type Result } from "./core/error";
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "./error";
-import { SerializeMap, SerializeSeq, Serializer, type Serialize } from "./core/ser/ser";
+import { SerializeMap, SerializeSeq, Serializer, SerializerRecord, type Serialize } from "./core/ser/ser";
 import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE } from "./core/ser/impl";
 
 
@@ -9,6 +9,21 @@ export enum NumericMapFeature{
   None,
   OnlySparseArray,
   All,
+}
+
+export class Nuan5JsonSerializerRecord extends SerializerRecord{
+  readonly ser: Nuan5JsonSerializer;
+  readonly output: string;
+
+  constructor(ser: Nuan5JsonSerializer){
+    super();
+    this.ser = ser;
+    this.output = ser.output;
+  }
+
+  override restore(): void{
+    this.ser.output = this.output;
+  }
 }
 
 export class Nuan5JsonSerializer extends Serializer{
@@ -27,6 +42,10 @@ export class Nuan5JsonSerializer extends Serializer{
     this.numericMapFeature = numericMapFeature;
     this.sparseThreshold = sparseThreshold;
     this.formatter = formatter;
+  }
+
+  override record(): Nuan5JsonSerializerRecord{
+    return new Nuan5JsonSerializerRecord(this);
   }
 
   /* @inline */
@@ -407,6 +426,10 @@ class MapKeySerializer extends Serializer{
     this.ser = ser;
   }
 
+  override record(): Nuan5JsonSerializerRecord{
+    return this.ser.record();
+  }
+
   /* @inline */
   override serializeAny(value: any): Result<void, Error>{
     if(Number.isFinite(value)){
@@ -463,6 +486,10 @@ class NumericMapKeySerializer extends Serializer{
   constructor(ser: Nuan5JsonSerializer){
     super();
     this.ser = ser;
+  }
+
+  override record(): Nuan5JsonSerializerRecord{
+    return this.ser.record();
   }
 
   /* @inline */
