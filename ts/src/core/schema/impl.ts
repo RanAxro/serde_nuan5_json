@@ -491,9 +491,16 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
         const keys = Object.keys(this.shape);
         for(let i = 0; i < keys.length; i++){
           const key = keys[i]!;
-          if(object[key] !== undefined) continue;
           const valueSchema = this.shape[key]!;
-          object[key] = valueSchema._miss();
+          if(!Object.hasOwn(object, key)){
+            object[key] = valueSchema._miss();
+          }
+          if(!valueSchema._inspect(object[key])){
+            return err(SerdeError.code(
+              SerdeErrorCode.UnexpectedValue,
+              "Invalid or missing field: " + key,
+            ));
+          }
         }
 
         return ok(object as { [K in keyof T]: Infer<T[K]> });
@@ -565,6 +572,14 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
 
   default(value: { [K in keyof T]: Infer<T[K]> }){
     return new DefaultSchema(this, value);
+  }
+
+  invalid(value: { [K in keyof T]: Infer<T[K]> }){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: { [K in keyof T]: Infer<T[K]> }){
+    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<{ [K in keyof T]: Infer<T[K]> }>){

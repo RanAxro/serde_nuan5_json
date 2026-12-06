@@ -44,3 +44,29 @@ describe("union schema", () => {
     expect(error).toMatchObject({ code: SerdeErrorCode.UnexpectedField });
   });
 });
+
+describe("object schema", () => {
+  const valueSchema = object({
+    required: string(),
+    optional: string().optional(),
+    defaulted: number().default(42),
+  });
+
+  it("rejects objects missing required fields", () => {
+    const result = Nuan5Json.tryDeserialize("{}", valueSchema);
+
+    expect(result.ok).toBe(false);
+    if(!result.ok){
+      expect(result.error).toBeInstanceOf(SerdeError);
+      expect(result.error).toMatchObject({ code: SerdeErrorCode.UnexpectedValue });
+    }
+  });
+
+  it("applies optional and default fields when they are missing", () => {
+    expect(Nuan5Json.deserialize('{"required":"value"}', valueSchema)).toEqual({
+      required: "value",
+      optional: undefined,
+      defaulted: 42,
+    });
+  });
+});

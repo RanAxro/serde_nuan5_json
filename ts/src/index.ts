@@ -14,7 +14,7 @@ export {
   TableKind,
 } from "./de";
 export * from "./core/de/de";
-export * from "./core/error";
+export { type Result, type Ok, type Err, ok, err } from "./core/error";
 export * from "./core/schema/schema";
 export * from "./core/schema/impl";
 export { Nuan5Json } from "./nuan5json";
