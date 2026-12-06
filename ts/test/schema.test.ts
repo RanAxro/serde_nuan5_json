@@ -7,7 +7,9 @@ import {
   enumeration,
   number,
   object,
+  record,
   string,
+  tuple,
   union,
 } from "../src/core/schema/impl";
 import { Nuan5Json } from "../src/nuan5json";
@@ -134,6 +136,76 @@ describe("enumeration schema", () => {
       status: "idle",
       note: undefined,
     });
+  });
+});
+
+describe("tuple schema", () => {
+  const valueSchema = tuple([string(), number(), enumeration(["fixed", "flexible"] as const)]);
+
+  it("serializes and deserializes heterogeneous tuple values", () => {
+    expect(Nuan5Json.serialize(["name", 3, "fixed"], valueSchema)).toBe(
+      '["name",3,"fixed"]',
+    );
+
+    const value: [string, number, "fixed" | "flexible"] = Nuan5Json.deserialize(
+      '["name",3,"flexible"]',
+      valueSchema,
+    );
+    expect(value).toEqual(["name", 3, "flexible"]);
+  });
+
+  it("rejects tuples with missing or extra elements", () => {
+    const missing = Nuan5Json.tryDeserialize('["name",3]', valueSchema);
+    const extra = Nuan5Json.tryDeserialize('["name",3,"fixed",true]', valueSchema);
+
+    expect(missing.ok).toBe(false);
+    expect(extra.ok).toBe(false);
+    if(!missing.ok){
+      expect(missing.error).toMatchObject({ code: SerdeErrorCode.UnexpectedValue });
+    }
+    if(!extra.ok){
+      expect(extra.error).toMatchObject({ code: SerdeErrorCode.UnexpectedValue });
+    }
+    expect(() => Nuan5Json.serialize(["name", 3] as never, valueSchema)).toThrow(SerdeError);
+  });
+});
+
+describe("record schema", () => {
+  const valueSchema = record(number());
+
+  it("serializes and deserializes records with string keys", () => {
+    expect(Nuan5Json.serialize({ left: 1, right: 2 }, valueSchema)).toBe(
+      '{"left":1,"right":2}',
+    );
+
+    const value: Record<string, number> = Nuan5Json.deserialize(
+      '{"left":1,"right":2}',
+      valueSchema,
+    );
+    expect(value).toEqual({ left: 1, right: 2 });
+  });
+
+  it("supports schemas with internal state as values", () => {
+    const schema = record(enumeration(["idle", "running"] as const));
+    const value = Nuan5Json.deserialize('{"a":"idle","b":"running"}', schema);
+
+    expect(value).toEqual({ a: "idle", b: "running" });
+    expect(Nuan5Json.serialize({ a: "idle", b: "running" }, schema)).toBe(
+      '{"a":"idle","b":"running"}',
+    );
+  });
+
+  it("handles special property names without prototype pollution", () => {
+    const value = Nuan5Json.deserialize('{"__proto__":1}', valueSchema);
+
+    expect(Object.hasOwn(value, "__proto__")).toBe(true);
+    expect(value["__proto__"]).toBe(1);
+    expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+  });
+
+  it("rejects non-record values", () => {
+    expect(() => Nuan5Json.serialize([] as never, valueSchema)).toThrow(SerdeError);
+    expect(Nuan5Json.tryDeserialize('{"a":"invalid"}', valueSchema).ok).toBe(false);
   });
 });
 

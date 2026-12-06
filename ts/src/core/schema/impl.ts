@@ -413,6 +413,124 @@ class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
   }
 }
 
+export class TupleSchema<const T extends readonly Schema[]> implements Schema<{
+  -readonly [K in keyof T]: Infer<T[K]>
+}>{
+  _inferType!: { -readonly [K in keyof T]: Infer<T[K]> };
+
+  constructor(public readonly items: T){}
+
+  _inspect(value: unknown): boolean{
+    return Array.isArray(value)
+      && value.length === this.items.length
+      && this.items.every((item, index) => item._inspect(value[index]));
+  }
+
+  _serialize(
+    serializer: Serializer,
+    value: { -readonly [K in keyof T]: Infer<T[K]> },
+  ): Result<void, Error>{
+    if(!this._inspect(value)){
+      return err(SerdeError.code(
+        SerdeErrorCode.UnexpectedValue,
+        "Expected Tuple value with " + this.items.length + " elements",
+      ));
+    }
+
+    const r1 = serializer.serializeSeq(value.length);
+    if(!r1.ok) return err(r1.error);
+    const serializeSeq = r1.data;
+
+    for(let i = 0; i < this.items.length; i++){
+      const item = this.items[i]!;
+      const r2 = serializeSeq.serializeElement(
+        (value as readonly unknown[])[i],
+        item._serialize.bind(item) as Serialize<unknown>,
+      );
+      if(!r2.ok) return err(r2.error);
+    }
+    return serializeSeq.end();
+  }
+
+  _deserialize(
+    deserializer: Deserializer,
+  ): Result<{ -readonly [K in keyof T]: Infer<T[K]> }, Error>{
+    type TupleValue = { -readonly [K in keyof T]: Infer<T[K]> };
+
+    class TupleVisitor extends Visitor<TupleValue>{
+      constructor(private items: T){
+        super();
+      }
+
+      override visitSeq(seq: SeqAccess): Result<TupleValue, Error>{
+        const value: unknown[] = [];
+        for(let i = 0; i < this.items.length; i++){
+          const item = this.items[i]!;
+          let present = false;
+          const r1 = seq.nextElement(
+            (de) => {
+              present = true;
+              return item._deserialize.call(item, de);
+            },
+          );
+          if(!r1.ok) return err(r1.error);
+          if(!present){
+            return err(SerdeError.code(
+              SerdeErrorCode.UnexpectedValue,
+              "Expected Tuple with more than " + i + " elements",
+            ));
+          }
+          value.push(r1.data);
+        }
+
+        let hasExtra = false;
+        const extra = seq.nextElement((de) => {
+          hasExtra = true;
+          return de.deserializeAny(ANY_VISITOR);
+        });
+        if(!extra.ok) return err(extra.error);
+        if(hasExtra){
+          return err(SerdeError.code(
+            SerdeErrorCode.UnexpectedValue,
+            "Expected Tuple with " + this.items.length + " elements",
+          ));
+        }
+        return ok(value as TupleValue);
+      }
+    }
+
+    return deserializer.deserializeSeq(new TupleVisitor(this.items));
+  }
+
+  _miss(): { -readonly [K in keyof T]: Infer<T[K]> } | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: { -readonly [K in keyof T]: Infer<T[K]> }){
+    return new DefaultSchema<{ -readonly [K in keyof T]: Infer<T[K]> }, this>(this, value);
+  }
+
+  invalid(value: { -readonly [K in keyof T]: Infer<T[K]> }){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: { -readonly [K in keyof T]: Infer<T[K]> }){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<{ -readonly [K in keyof T]: Infer<T[K]> }>){
+    return new SerdeSchema<TupleSchema<T>>(this, serde.ser, serde.de);
+  }
+}
+
 class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in keyof T]: Infer<T[K]> }>{
   _inferType!: { [K in keyof T]: Infer<T[K]> };
   protected fieldRename: { [K in keyof T]?: string } = {};
@@ -584,6 +702,102 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
 
   serdeWith(serde: Serde<{ [K in keyof T]: Infer<T[K]> }>){
     return new SerdeSchema(this, serde.ser, serde.de);
+  }
+}
+
+export class RecordSchema<V extends Schema> implements Schema<Record<string, Infer<V>>>{
+  _inferType!: Record<string, Infer<V>>;
+
+  constructor(private valueSchema: V){}
+
+  _inspect(value: unknown): boolean{
+    if(!isRecordObject(value)) return false;
+    return Object.values(value).every(element => this.valueSchema._inspect(element));
+  }
+
+  _serialize(serializer: Serializer, value: Record<string, Infer<V>>): Result<void, Error>{
+    if(!this._inspect(value)){
+      return err(SerdeError.code(
+        SerdeErrorCode.UnexpectedValue,
+        "Expected Record value",
+      ));
+    }
+
+    const entries = Object.entries(value);
+    const r1 = serializer.serializeMap(entries.length);
+    if(!r1.ok) return err(r1.error);
+    const serializeMap = r1.data;
+
+    for(const [key, element] of entries){
+      const r2 = serializeMap.serializeEntry(
+        key,
+        SERIALIZE_STRING,
+        element,
+        (ser, recordValue) => this.valueSchema._serialize(ser, recordValue),
+      );
+      if(!r2.ok) return err(r2.error);
+    }
+    return serializeMap.end();
+  }
+
+  _deserialize(deserializer: Deserializer): Result<Record<string, Infer<V>>, Error>{
+    class RecordVisitor extends Visitor<Record<string, Infer<V>>>{
+      constructor(private valueSchema: V){
+        super();
+      }
+
+      override visitMap(map: MapAccess): Result<Record<string, Infer<V>>, Error>{
+        const record: Record<string, Infer<V>> = {};
+        for(;;){
+          const r1 = map.nextKey(DESERIALIZE_STRING);
+          if(!r1.ok) return err(r1.error);
+          const key = r1.data;
+          if(key === undefined) break;
+
+          const r2 = map.nextValue(
+            (de) => this.valueSchema._deserialize(de),
+          );
+          if(!r2.ok) return err(r2.error);
+          Object.defineProperty(record, key, {
+            value: r2.data,
+            writable: true,
+            enumerable: true,
+            configurable: true,
+          });
+        }
+        return ok(record);
+      }
+    }
+
+    return deserializer.deserializeMap(new RecordVisitor(this.valueSchema));
+  }
+
+  _miss(): Record<string, Infer<V>> | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: Record<string, Infer<V>>){
+    return new DefaultSchema<Record<string, Infer<V>>, this>(this, value);
+  }
+
+  invalid(value: Record<string, Infer<V>>){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: Record<string, Infer<V>>){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<Record<string, Infer<V>>>){
+    return new SerdeSchema<RecordSchema<V>>(this, serde.ser, serde.de);
   }
 }
 
@@ -1491,8 +1705,14 @@ export function regExp(){
 export function array<T extends Schema>(item: T){
   return new ArraySchema(item);
 }
+export function tuple<const T extends readonly Schema[]>(items: T){
+  return new TupleSchema(items);
+}
 export function object<T extends Record<string, Schema>>(shape: T){
   return new ObjectSchema(shape);
+}
+export function record<V extends Schema>(value: V){
+  return new RecordSchema(value);
 }
 export function set<T extends Schema>(item: T){
   return new SetSchema(item);
@@ -1509,4 +1729,12 @@ export function union<const T extends readonly [Schema, ...Schema[]]>(...variant
 
 function isReverseMappingKey(key: string): boolean{
   return key !== "" && !Number.isNaN(Number(key));
+}
+
+function isRecordObject(value: unknown): value is Record<string, unknown>{
+  if(value === null || typeof value !== "object" || Array.isArray(value)){
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
