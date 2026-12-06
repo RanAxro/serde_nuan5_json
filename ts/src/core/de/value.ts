@@ -1,3 +1,4 @@
+import type { Result } from "../error";
 import { Deserializer, DeserializerRecord, type Visitor } from "./de";
 
 
@@ -8,58 +9,55 @@ export class NoneDeserializerRecord extends DeserializerRecord{
 export const NONE_DESERIALIZER_RECORD = new NoneDeserializerRecord();
 
 export abstract class ValueDeserializer<T> extends Deserializer{
-  protected readonly value: T;
-
-  constructor(value: T){
+  constructor(protected readonly value: T){
     super();
-    this.value = value;
   }
 
   override record(): DeserializerRecord{
     return NONE_DESERIALIZER_RECORD;
   }
 
-  abstract override deserializeAny<T>(visitor: Visitor<T>): T;
-  override deserializeBool<T>(visitor: Visitor<T>): T{
+  abstract override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>;
+  override deserializeBool<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
-  override deserializeNumber<T>(visitor: Visitor<T>): T{
+  override deserializeNumber<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
-  override deserializeBigint<T>(visitor: Visitor<T>): T{
+  override deserializeBigint<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
-  override deserializeString<T>(visitor: Visitor<T>): T{
+  override deserializeString<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
-  override deserializeOption<T>(visitor: Visitor<T>): T{
+  override deserializeOption<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
-  override deserializeSeq<T>(visitor: Visitor<T>): T{
+  override deserializeSeq<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
-  override deserializeMap<T>(visitor: Visitor<T>): T{
+  override deserializeMap<T>(visitor: Visitor<T>): Result<T, Error>{
     return this.deserializeAny<T>(visitor);
   }
 }
 
 export class BoolDeserializer extends ValueDeserializer<boolean>{
-  override deserializeAny<T>(visitor: Visitor<T>): T{
+  override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitBool(this.value);
   }
 }
 export class NumberDeserializer extends ValueDeserializer<number>{
-  override deserializeAny<T>(visitor: Visitor<T>): T{
+  override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitNumber(this.value);
   }
 }
 export class BigintDeserializer extends ValueDeserializer<bigint>{
-  override deserializeAny<T>(visitor: Visitor<T>): T{
+  override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitBigint(this.value);
   }
 }
 export class StringDeserializer extends ValueDeserializer<string>{
-  override deserializeAny<T>(visitor: Visitor<T>): T{
+  override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitString(this.value);
   }
 }

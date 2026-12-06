@@ -1,126 +1,145 @@
-import { Deserializer, Visitor, type DeserializeElement, MapAccess, SeqAccess } from "./de";
+import { type Result, err, ok } from "../error";
+import { Deserializer, Visitor, type Deserialize, MapAccess, SeqAccess } from "./de";
 
 
 export class AnyVisitor extends Visitor<unknown>{
-  override visitBool(value: boolean): unknown{
-    return value;
+  override visitBool(value: boolean): Result<unknown, Error>{
+    return ok(value);
   }
-  override visitNumber(value: number): unknown{
-    return value;
+  override visitNumber(value: number): Result<unknown, Error>{
+    return ok(value);
   }
-  override visitBigint(value: bigint): unknown{
-    return value;
+  override visitBigint(value: bigint): Result<unknown, Error>{
+    return ok(value);
   }
-  override visitString(value: string): unknown{
-    return value;
+  override visitString(value: string): Result<unknown, Error>{
+    return ok(value);
   }
-  override visitNone(): unknown{
-    return null;
+  override visitNone(): Result<unknown, Error>{
+    return ok(null);
   }
-  override visitSome(de: Deserializer): unknown{
+  override visitSome(de: Deserializer): Result<unknown, Error>{
     return de.deserializeAny(this);
   }
-  override visitSeq(seq: SeqAccess): unknown{
+  override visitSeq(seq: SeqAccess): Result<unknown, Error>{
     let array: unknown[] = [];
     for(;;){
-      const item = seq.nextElement(DESERIALIZE_ANY_ELEMENT);
+      const r1 = seq.nextElement(DESERIALIZE_ANY);
+      if(!r1.ok) return err(r1.error);
+      const item = r1.data;
+
       if(item === undefined) break;
       array.push(item);
     }
-    return array;
+    return ok(array);
   }
-  override visitMap(map: MapAccess): unknown{
+  override visitMap(map: MapAccess): Result<unknown, Error>{
     const m: Map<unknown, unknown> = new Map();
     for(;;){
-      const key = map.nextKey(DESERIALIZE_ANY_ELEMENT);
+      const r1 = map.nextKey(DESERIALIZE_ANY);
+      if(!r1.ok) return err(r1.error);
+      const key = r1.data;
+
       if(key === undefined) break;
-      const value = map.nextValue(DESERIALIZE_ANY_ELEMENT);
+      const r2 = map.nextValue(DESERIALIZE_ANY);
+      if(!r2.ok) return err(r2.error);
+      const value = r2.data;
+
       m.set(key, value);
     }
-    return m;
+    return ok(m);
   }
 }
 export class BoolVisitor extends Visitor<boolean>{
-  override visitBool(value: boolean): boolean{
-    return value;
+  override visitBool(value: boolean): Result<boolean, Error>{
+    return ok(value);
   }
 }
 export class NumberVisitor extends Visitor<number>{
-  override visitNumber(value: number): number{
-    return value;
+  override visitNumber(value: number): Result<number, Error>{
+    return ok(value);
   }
 }
 export class BigintVisitor extends Visitor<bigint>{
-  override visitBigint(value: bigint): bigint{
-    return value;
+  override visitBigint(value: bigint): Result<bigint, Error>{
+    return ok(value);
   }
 }
 export class StringVisitor extends Visitor<string>{
-  override visitString(value: string): string{
-    return value;
+  override visitString(value: string): Result<string, Error>{
+    return ok(value);
   }
 }
 export class DateVisitor extends Visitor<Date>{
-  override visitNumber(value: number): Date{
-    return new Date(value);
+  override visitNumber(value: number): Result<Date, Error>{
+    return ok(new Date(value));
   }
-  override visitString(value: string): Date{
-    return new Date(value);
+  override visitString(value: string): Result<Date, Error>{
+    return ok(new Date(value));
   }
-  override visitSeq(seq: SeqAccess): Date{
+  override visitSeq(seq: SeqAccess): Result<Date, Error>{
     const array: number[] = [];
     for(;;){
-      const element = seq.nextElement(DESERIALIZE_NUMBER_ELEMENT);
+      const r1 = seq.nextElement(DESERIALIZE_NUMBER);
+      if(!r1.ok) return err(r1.error);
+      const element = r1.data;
+
       if(element === undefined) break;
       array.push(element);
     }
     if(array[0] === undefined || array[1] === undefined) return super.visitSeq(seq);
-    return new Date(array[0], array[1], array[2], array[3], array[4], array[5], array[6]);
+    return ok(new Date(array[0], array[1], array[2], array[3], array[4], array[5], array[6]));
   }
 }
 export class RegExpVisitor extends Visitor<RegExp>{
-  override visitString(value: string): RegExp{
-    return new RegExp(value);
+  override visitString(value: string): Result<RegExp, Error>{
+    return ok(new RegExp(value));
   }
-  override visitSeq(seq: SeqAccess): RegExp{
+  override visitSeq(seq: SeqAccess): Result<RegExp, Error>{
     const array: string[] = [];
     for(;;){
-      const element = seq.nextElement(DESERIALIZE_STRING_ELEMENT);
+      const r1 = seq.nextElement(DESERIALIZE_STRING);
+      if(!r1.ok) return err(r1.error);
+      const element = r1.data;
+
       if(element === undefined) break;
       array.push(element);
     }
     if(array[0] === undefined) return super.visitSeq(seq);
-    return new RegExp(array[0], array[1]);
+    return ok(new RegExp(array[0], array[1]));
   }
-  override visitMap(map: MapAccess): RegExp{
+  override visitMap(map: MapAccess): Result<RegExp, Error>{
     let source: string | undefined;
     let flags: string | undefined;
     for(;;){
-      const key = map.nextKey(DESERIALIZE_STRING_ELEMENT);
+      const r1 = map.nextKey(DESERIALIZE_STRING);
+      if(!r1.ok) return err(r1.error);
+      const key = r1.data;
+
       if(key === undefined) break;
-      const value = map.nextValue(DESERIALIZE_STRING_ELEMENT);
+      const r2 = map.nextValue(DESERIALIZE_STRING);
+      if(!r2.ok) return err(r2.error);
+      const value = r2.data;
+
       switch(value){
         case "source": source = value; break;
         case "flags": flags = value; break;
       }
     }
     if(source === undefined) return super.visitMap(map);
-    return new RegExp(source, flags);
+    return ok(new RegExp(source, flags));
   }
 }
 
 export class OptionVisitor<T> extends Visitor<T | null>{
-  readonly deserializeSome: DeserializeElement<T>;
-
-  constructor(deserializeSome: DeserializeElement<T>){
+  constructor(public readonly deserializeSome: Deserialize<T>){
     super();
-    this.deserializeSome = deserializeSome;
   }
 
-  override visitNone(): T | null{
-    return null;
+  override visitNone(): Result<T | null, Error>{
+    return ok(null);
   }
-  override visitSome(de: Deserializer): T{
+  override visitSome(de: Deserializer): Result<T, Error>{
     return this.deserializeSome(de);
   }
 }
@@ -134,24 +153,24 @@ export const STRING_VISITOR = new StringVisitor();
 export const DATE_VISITOR = new DateVisitor();
 export const REGEXP_VISITOR = new RegExpVisitor();
 
-export const DESERIALIZE_ANY_ELEMENT: DeserializeElement<any> = (de) => de.deserializeAny(ANY_VISITOR);
-export const DESERIALIZE_BOOL_ELEMENT: DeserializeElement<boolean> = (de) => de.deserializeBool(BOOL_VISITOR);
-export const DESERIALIZE_NUMBER_ELEMENT: DeserializeElement<number> = (de) => de.deserializeNumber(NUMBER_VISITOR);
-export const DESERIALIZE_BIGINT_ELEMENT: DeserializeElement<bigint> = (de) => de.deserializeBigint(BIGINT_VISITOR);
-export const DESERIALIZE_STRING_ELEMENT: DeserializeElement<string> = (de) => de.deserializeString(STRING_VISITOR);
-export const DESERIALIZE_DATE_ELEMENT: DeserializeElement<Date> = (de) => de.deserializeAny(DATE_VISITOR);
-export const DESERIALIZE_REGEXP_ELEMENT: DeserializeElement<RegExp> = (de) => de.deserializeAny(REGEXP_VISITOR);
+export const DESERIALIZE_ANY: Deserialize<any> = (de) => de.deserializeAny(ANY_VISITOR);
+export const DESERIALIZE_BOOL: Deserialize<boolean> = (de) => de.deserializeBool(BOOL_VISITOR);
+export const DESERIALIZE_NUMBER: Deserialize<number> = (de) => de.deserializeNumber(NUMBER_VISITOR);
+export const DESERIALIZE_BIGINT: Deserialize<bigint> = (de) => de.deserializeBigint(BIGINT_VISITOR);
+export const DESERIALIZE_STRING: Deserialize<string> = (de) => de.deserializeString(STRING_VISITOR);
+export const DESERIALIZE_DATE: Deserialize<Date> = (de) => de.deserializeAny(DATE_VISITOR);
+export const DESERIALIZE_REGEXP: Deserialize<RegExp> = (de) => de.deserializeAny(REGEXP_VISITOR);
 
-export const OPTION_BOOL_VISITOR = new OptionVisitor(DESERIALIZE_BOOL_ELEMENT);
-export const OPTION_NUMBER_VISITOR = new OptionVisitor(DESERIALIZE_NUMBER_ELEMENT);
-export const OPTION_BIGINT_VISITOR = new OptionVisitor(DESERIALIZE_BIGINT_ELEMENT);
-export const OPTION_STRING_VISITOR = new OptionVisitor(DESERIALIZE_STRING_ELEMENT);
-export const OPTION_DATE_VISITOR = new OptionVisitor(DESERIALIZE_DATE_ELEMENT);
-export const OPTION_REGEXP_VISITOR = new OptionVisitor(DESERIALIZE_REGEXP_ELEMENT);
+export const OPTION_BOOL_VISITOR = new OptionVisitor(DESERIALIZE_BOOL);
+export const OPTION_NUMBER_VISITOR = new OptionVisitor(DESERIALIZE_NUMBER);
+export const OPTION_BIGINT_VISITOR = new OptionVisitor(DESERIALIZE_BIGINT);
+export const OPTION_STRING_VISITOR = new OptionVisitor(DESERIALIZE_STRING);
+export const OPTION_DATE_VISITOR = new OptionVisitor(DESERIALIZE_DATE);
+export const OPTION_REGEXP_VISITOR = new OptionVisitor(DESERIALIZE_REGEXP);
 
-export const DESERIALIZE_OPTION_BOOL_ELEMENT: DeserializeElement<boolean | null> = (de) => de.deserializeOption(OPTION_BOOL_VISITOR);
-export const DESERIALIZE_OPTION_NUMBER_ELEMENT: DeserializeElement<number | null> = (de) => de.deserializeOption(OPTION_NUMBER_VISITOR);
-export const DESERIALIZE_OPTION_BIGINT_ELEMENT: DeserializeElement<bigint | null> = (de) => de.deserializeOption(OPTION_BIGINT_VISITOR);
-export const DESERIALIZE_OPTION_STRING_ELEMENT: DeserializeElement<string | null> = (de) => de.deserializeOption(OPTION_STRING_VISITOR);
-export const DESERIALIZE_OPTION_DATE_ELEMENT: DeserializeElement<Date | null> = (de) => de.deserializeOption(OPTION_DATE_VISITOR);
-export const DESERIALIZE_OPTION_REGEXP_ELEMENT: DeserializeElement<RegExp | null> = (de) => de.deserializeOption(OPTION_REGEXP_VISITOR);
+export const DESERIALIZE_OPTION_BOOL: Deserialize<boolean | null> = (de) => de.deserializeOption(OPTION_BOOL_VISITOR);
+export const DESERIALIZE_OPTION_NUMBER: Deserialize<number | null> = (de) => de.deserializeOption(OPTION_NUMBER_VISITOR);
+export const DESERIALIZE_OPTION_BIGINT: Deserialize<bigint | null> = (de) => de.deserializeOption(OPTION_BIGINT_VISITOR);
+export const DESERIALIZE_OPTION_STRING: Deserialize<string | null> = (de) => de.deserializeOption(OPTION_STRING_VISITOR);
+export const DESERIALIZE_OPTION_DATE: Deserialize<Date | null> = (de) => de.deserializeOption(OPTION_DATE_VISITOR);
+export const DESERIALIZE_OPTION_REGEXP: Deserialize<RegExp | null> = (de) => de.deserializeOption(OPTION_REGEXP_VISITOR);

@@ -14,7 +14,7 @@ describe("serialize", () => {
     { name: "non-finite number", input: Number.NaN, expected: "null" },
     { name: "array", input: [1, "two", false, null], expected: '[1,"two",false,null]' },
   ])("serializes $name", ({ input, expected }) => {
-    expect(Nuan5Json.serialize(input)).toBe(expected);
+    expect(Nuan5Json.serializeAny(input)).toBe(expected);
   });
 
   it("serializes a positive-integer Map as an NumericMap with numeric keys", () => {
@@ -23,7 +23,7 @@ describe("serialize", () => {
       [4, "v6"],
     ]);
 
-    expect(Nuan5Json.serialize(input)).toBe('[:22:"v2",4:"v6"]');
+    expect(Nuan5Json.serializeAny(input)).toBe('[:22:"v2",4:"v6"]');
   });
 
   it("serializes NumericMap as Array", () => {
@@ -32,7 +32,7 @@ describe("serialize", () => {
       [2, "v2"],
     ]);
 
-    expect(Nuan5Json.serialize(input)).toBe('[null,"v2",null,null,null,"v6"]');
+    expect(Nuan5Json.serializeAny(input)).toBe('[null,"v2",null,null,null,"v6"]');
   });
 
   it("serializes a Map with other keys as an object", () => {
@@ -41,29 +41,29 @@ describe("serialize", () => {
       ["mp", 50],
     ]);
 
-    expect(Nuan5Json.serialize(input)).toBe('{"hp":100,"mp":50}');
+    expect(Nuan5Json.serializeAny(input)).toBe('{"hp":100,"mp":50}');
   });
 
   it("pretty-prints with a configurable indentation", () => {
-    expect(Nuan5Json.serialize([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
+    expect(Nuan5Json.serializeAny([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
   });
 
   it("escapes strings and map keys", () => {
     const value = '"\\\b\f\n\r\t\u0000\u001f';
 
-    expect(Nuan5Json.serialize(value)).toBe(JSON.stringify(value));
-    expect(Nuan5Json.serialize({ [value]: value })).toBe(
+    expect(Nuan5Json.serializeAny(value)).toBe(JSON.stringify(value));
+    expect(Nuan5Json.serializeAny({ [value]: value })).toBe(
       `{${JSON.stringify(value)}:${JSON.stringify(value)}}`,
     );
   });
 
   it("does not escape characters that are valid in strings", () => {
-    expect(Nuan5Json.serialize("中文 / 😀")).toBe('"中文 / 😀"');
+    expect(Nuan5Json.serializeAny("中文 / 😀")).toBe('"中文 / 😀"');
   });
 
   it("rejects unsupported Map keys", () => {
     const input = new Map<unknown, string>([[true, "invalid"]]);
 
-    expect(() => Nuan5Json.serialize(input)).toThrow(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
+    expect(() => Nuan5Json.serializeAny(input)).toThrow(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   });
 });

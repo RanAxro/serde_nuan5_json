@@ -1,8 +1,8 @@
 import type { Schema, Infer, Serde } from "./schema";
-import { SerdeError, SerdeErrorCode } from "../error";
-import type { Serializer, SerializeElement } from "../ser/ser";
-import { SERIALIZE_STRING_ELEMENT, SERIALIZE_DATE_ELEMENT, SERIALIZE_REGEXP_ELEMENT } from "../ser/impl";
-import { Visitor, type Deserializer, type DeserializeElement, type MapAccess, type SeqAccess } from "../de/de";
+import { err, ok, SerdeError, SerdeErrorCode, type Result } from "../error";
+import type { Serializer, Serialize } from "../ser/ser";
+import { SERIALIZE_STRING, SERIALIZE_DATE, SERIALIZE_REGEXP } from "../ser/impl";
+import { Visitor, type Deserializer, type Deserialize, type MapAccess, type SeqAccess } from "../de/de";
 import {
   OptionVisitor,
   ANY_VISITOR,
@@ -10,9 +10,9 @@ import {
   NUMBER_VISITOR,
   BIGINT_VISITOR,
   STRING_VISITOR,
-  DESERIALIZE_STRING_ELEMENT,
-  DESERIALIZE_DATE_ELEMENT,
-  DESERIALIZE_REGEXP_ELEMENT,
+  DESERIALIZE_STRING,
+  DESERIALIZE_DATE,
+  DESERIALIZE_REGEXP,
 } from "../de/impl";
 
 
@@ -23,11 +23,11 @@ class AnySchema implements Schema<any>{
     return true;
   }
 
-  _serialize(serializer: Serializer, value: any): void{
-    serializer.serializeAny(value);
+  _serialize(serializer: Serializer, value: any): Result<void, Error>{
+    return serializer.serializeAny(value);
   }
 
-  _deserialize(deserializer: Deserializer): any{
+  _deserialize(deserializer: Deserializer): Result<any, Error>{
     return deserializer.deserializeAny(ANY_VISITOR);
   }
 
@@ -47,11 +47,11 @@ class UnknownSchema implements Schema<unknown>{
     return true;
   }
 
-  _serialize(serializer: Serializer, value: unknown): void{
-    serializer.serializeAny(value);
+  _serialize(serializer: Serializer, value: unknown): Result<void, Error>{
+    return serializer.serializeAny(value);
   }
 
-  _deserialize(deserializer: Deserializer): unknown{
+  _deserialize(deserializer: Deserializer): Result<unknown, Error>{
     return deserializer.deserializeAny(ANY_VISITOR);
   }
 
@@ -71,11 +71,11 @@ class BoolSchema implements Schema<boolean>{
     return typeof value === "boolean";
   }
 
-  _serialize(serializer: Serializer, value: boolean): void{
-    serializer.serializeBool(value);
+  _serialize(serializer: Serializer, value: boolean): Result<void, Error>{
+    return serializer.serializeBool(value);
   }
 
-  _deserialize(deserializer: Deserializer): boolean{
+  _deserialize(deserializer: Deserializer): Result<boolean, Error>{
     return deserializer.deserializeBool(BOOL_VISITOR);
   }
 
@@ -107,11 +107,11 @@ class NumberSchema implements Schema<number>{
     return typeof value === "number";
   }
 
-  _serialize(serializer: Serializer, value: number): void{
-    serializer.serializeNumber(value);
+  _serialize(serializer: Serializer, value: number): Result<void, Error>{
+    return serializer.serializeNumber(value);
   }
 
-  _deserialize(deserializer: Deserializer): number{
+  _deserialize(deserializer: Deserializer): Result<number, Error>{
     return deserializer.deserializeNumber(NUMBER_VISITOR);
   }
 
@@ -143,11 +143,11 @@ class BigintSchema implements Schema<bigint>{
     return typeof value === "bigint";
   }
 
-  _serialize(serializer: Serializer, value: bigint): void{
-    serializer.serializeBigint(value);
+  _serialize(serializer: Serializer, value: bigint): Result<void, Error>{
+    return serializer.serializeBigint(value);
   }
 
-  _deserialize(deserializer: Deserializer): bigint{
+  _deserialize(deserializer: Deserializer): Result<bigint, Error>{
     return deserializer.deserializeBigint(BIGINT_VISITOR);
   }
 
@@ -179,11 +179,11 @@ class StringSchema implements Schema<string>{
     return typeof value === "string";
   }
 
-  _serialize(serializer: Serializer, value: string): void{
-    serializer.serializeString(value);
+  _serialize(serializer: Serializer, value: string): Result<void, Error>{
+    return serializer.serializeString(value);
   }
 
-  _deserialize(deserializer: Deserializer): string{
+  _deserialize(deserializer: Deserializer): Result<string, Error>{
     return deserializer.deserializeString(STRING_VISITOR);
   }
 
@@ -215,12 +215,12 @@ class DateSchema implements Schema<Date>{
     return value instanceof Date && !Number.isNaN(value.getTime());
   }
 
-  _serialize(serializer: Serializer, value: Date): void{
-    return SERIALIZE_DATE_ELEMENT(serializer, value);
+  _serialize(serializer: Serializer, value: Date): Result<void, Error>{
+    return SERIALIZE_DATE(serializer, value);
   }
 
-  _deserialize(deserializer: Deserializer): Date{
-    return DESERIALIZE_DATE_ELEMENT(deserializer);
+  _deserialize(deserializer: Deserializer): Result<Date, Error>{
+    return DESERIALIZE_DATE(deserializer);
   }
 
   _miss(): Date | undefined{
@@ -251,12 +251,12 @@ class RegExpSchema implements Schema<RegExp>{
     return value instanceof RegExp;
   }
 
-  _serialize(serializer: Serializer, value: RegExp): void{
-    return SERIALIZE_REGEXP_ELEMENT(serializer, value);
+  _serialize(serializer: Serializer, value: RegExp): Result<void, Error>{
+    return SERIALIZE_REGEXP(serializer, value);
   }
 
-  _deserialize(deserializer: Deserializer): RegExp{
-    return DESERIALIZE_REGEXP_ELEMENT(deserializer);
+  _deserialize(deserializer: Deserializer): Result<RegExp, Error>{
+    return DESERIALIZE_REGEXP(deserializer);
   }
 
   _miss(): RegExp | undefined{
@@ -289,31 +289,38 @@ class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
     return Array.isArray(value) && value.every(element => this.item._inspect(element));
   }
 
-  _serialize(serializer: Serializer, value: Infer<T>[]): void{
-    const serializeSeq = serializer.serializeSeq(value.length);
+  _serialize(serializer: Serializer, value: Infer<T>[]): Result<void, Error>{
+    const r1 = serializer.serializeSeq(value.length);
+    if(!r1.ok) return err(r1.error);
+    const serializeSeq = r1.data;
+
     for(let i = 0; i < value.length; i++){
       if(!serializeSeq.inspect(value[i])) break;
     }
     for(let i = 0; i < value.length; i++){
-      serializeSeq.serializeElement(value[i], this.item._serialize);
+      const r2 = serializeSeq.serializeElement(value[i], this.item._serialize);
+      if(!r2.ok) return err(r2.error);
     }
-    serializeSeq.end();
+    return serializeSeq.end();
   }
 
-  _deserialize(deserializer: Deserializer): Infer<T>[]{
+  _deserialize(deserializer: Deserializer): Result<Infer<T>[], Error>{
     class ArrayVisitor extends Visitor<Infer<T>[]>{
       constructor(private item: T){
         super();
       }
 
-      override visitSeq(seq: SeqAccess): Infer<T>[]{
+      override visitSeq(seq: SeqAccess): Result<Infer<T>[], Error>{
         const array: Infer<T>[] = [];
         for(;;){
-          const element = seq.nextElement<Infer<T>>(this.item._deserialize);
+          const r1 = seq.nextElement<Infer<T>>(this.item._deserialize);
+          if(!r1.ok) return err(r1.error);
+          const element = r1.data;
+
           if(element === undefined) break;
           array.push(element);
         }
-        return array;
+        return ok(array);
       }
     }
 
@@ -363,9 +370,12 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
     return true;
   }
 
-  _serialize(serializer: Serializer, value: { [K in keyof T]: Infer<T[K]> }): void{
+  _serialize(serializer: Serializer, value: { [K in keyof T]: Infer<T[K]> }): Result<void, Error>{
     const keys = Object.keys(this.shape) as (keyof T)[];
-    const serializeMap = serializer.serializeMap(keys.length);
+    const r1 = serializer.serializeMap(keys.length);
+    if(!r1.ok) return err(r1.error);
+    const serializeMap = r1.data;
+
     for(let i = 0; i < keys.length; i++){
       if(!serializeMap.inspect(keys[i], value[keys[i]!])) break;
     }
@@ -373,36 +383,44 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
       const key = keys[i]!;
       const valueSchema = this.shape[key];
       if(valueSchema === undefined) continue;
-      serializeMap.serializeEntry(
-        String(this.fieldRename[key] ?? key), SERIALIZE_STRING_ELEMENT,
+      const r2 = serializeMap.serializeEntry(
+        String(this.fieldRename[key] ?? key), SERIALIZE_STRING,
         value[key], valueSchema._serialize,
       );
+      if(!r2.ok) return err(r2.error);
     }
-    serializeMap.end();
+    return serializeMap.end();
   }
   
-  _deserialize(deserializer: Deserializer): { [K in keyof T]: Infer<T[K]> }{
+  _deserialize(deserializer: Deserializer): Result<{ [K in keyof T]: Infer<T[K]> }, Error>{
     class ObjectVisitor extends Visitor<{ [K in keyof T]: Infer<T[K]> }>{
       constructor(public shape: T, public keyTable: Record<string, string>, public isDenyUnknownFields: boolean){
         super();
       }
-      override visitMap(map: MapAccess): { [K in keyof T]: Infer<T[K]> }{
+      override visitMap(map: MapAccess): Result<{ [K in keyof T]: Infer<T[K]> }, Error>{
         const object: Record<string, unknown> = {};
         for(;;){
-          const rawKey = map.nextKey(DESERIALIZE_STRING_ELEMENT);
+          const r1 = map.nextKey(DESERIALIZE_STRING);
+          if(!r1.ok) return err(r1.error);
+          const rawKey = r1.data;
+
           if(rawKey === undefined) break;
           const key = this.keyTable[rawKey] ?? rawKey;
           const valueSchema = this.shape[key];
           if(valueSchema === undefined){
             if(this.isDenyUnknownFields){
-              throw SerdeError.code(
+              return err(SerdeError.code(
                 SerdeErrorCode.UnexpectedField,
                 "Unexpected Field: " + key,
-              );
+              ));
             }
             continue;
           }
-          object[key] = map.nextValue(valueSchema._deserialize);
+          const r2 = map.nextValue(valueSchema._deserialize);
+          if(!r2.ok) return err(r2.error);
+          const value = r2.data;
+
+          object[key] = value;
         }
 
         const keys = Object.keys(this.shape);
@@ -413,7 +431,7 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
           object[key] = valueSchema._miss();
         }
 
-        return object as { [K in keyof T]: Infer<T[K]> };
+        return ok(object as { [K in keyof T]: Infer<T[K]> });
       }
     }
 
@@ -502,31 +520,38 @@ class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
     return true;
   }
 
-  _serialize(serializer: Serializer, value: Set<Infer<T>>): void{
-    const serializeSeq = serializer.serializeSeq(value.size);
+  _serialize(serializer: Serializer, value: Set<Infer<T>>): Result<void, Error>{
+    const r1 = serializer.serializeSeq(value.size);
+    if(!r1.ok) return err(r1.error);
+    const serializeSeq = r1.data;
+
     for(const element of value){
       if(!serializeSeq.inspect(element)) break;
     }
     for(const element of value){
-      serializeSeq.serializeElement(element, this.item._serialize);
+      const r2 = serializeSeq.serializeElement(element, this.item._serialize);
+      if(!r2.ok) return err(r2.error);
     }
-    serializeSeq.end();
+    return serializeSeq.end();
   }
 
-  _deserialize(deserializer: Deserializer): Set<Infer<T>>{
+  _deserialize(deserializer: Deserializer): Result<Set<Infer<T>>, Error>{
     class SetVisitor extends Visitor<Set<Infer<T>>>{
       constructor(private item: T){
         super();
       }
 
-      override visitSeq(seq: SeqAccess): Set<Infer<T>>{
+      override visitSeq(seq: SeqAccess): Result<Set<Infer<T>>, Error>{
         const set: Set<Infer<T>> = new Set();
         for(;;){
-          const element = seq.nextElement<Infer<T>>(this.item._deserialize);
+          const r1 = seq.nextElement<Infer<T>>(this.item._deserialize);
+          if(!r1.ok) return err(r1.error);
+          const element = r1.data;
+
           if(element === undefined) break;
           set.add(element);
         }
-        return set;
+        return ok(set);
       }
     }
 
@@ -567,35 +592,45 @@ class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<
     return true;
   }
 
-  _serialize(serializer: Serializer, value: Map<Infer<K>, Infer<V>>): void{
-    const serializeMap = serializer.serializeMap(value.size);
+  _serialize(serializer: Serializer, value: Map<Infer<K>, Infer<V>>): Result<void, Error>{
+    const r1 = serializer.serializeMap(value.size);
+    if(!r1.ok) return err(r1.error);
+    const serializeMap = r1.data;
+
     for(const entry of value){
       if(!serializeMap.inspect(entry[0], entry[1])) break;
     }
     for(const entry of value){
-      serializeMap.serializeEntry(
+      const r2 = serializeMap.serializeEntry(
         entry[0], this.key._serialize,
         entry[1], this.value._serialize,
       );
+      if(!r2.ok) return err(r2.error);
     }
-    serializeMap.end();
+    return serializeMap.end();
   }
 
-  _deserialize(deserializer: Deserializer): Map<Infer<K>, Infer<V>>{
+  _deserialize(deserializer: Deserializer): Result<Map<Infer<K>, Infer<V>>, Error>{
     class MapVisitor extends Visitor<Map<Infer<K>, Infer<V>>>{
       constructor(private key: K, private value: V){
         super();
       }
 
-      override visitMap(map: MapAccess): Map<Infer<K>, Infer<V>>{
+      override visitMap(map: MapAccess): Result<Map<Infer<K>, Infer<V>>, Error>{
         const m: Map<Infer<K>, Infer<V>> = new Map();
         for(;;){
-          const key = map.nextKey<Infer<K>>(this.key._deserialize);
+          const r1 = map.nextKey<Infer<K>>(this.key._deserialize);
+          if(!r1.ok) return err(r1.error);
+          const key = r1.data;
+
           if(key === undefined) break;
-          const value = map.nextValue<Infer<V>>(this.value._deserialize);
+          const r2 = map.nextValue<Infer<V>>(this.value._deserialize);
+          if(!r2.ok) return err(r2.error);
+          const value = r2.data;
+
           m.set(key, value);
         }
-        return m;
+        return ok(m);
       }
     }
 
@@ -632,33 +667,33 @@ class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[number]
     return this.variants.some(variant => variant._inspect(value));
   }
 
-  _serialize(serializer: Serializer, value: Infer<T[number]>): void{
+  _serialize(serializer: Serializer, value: Infer<T[number]>): Result<void, Error>{
     const variant = this.variants.find(schema => schema._inspect(value));
     if(variant === undefined){
-      throw SerdeError.code(SerdeErrorCode.NoMatchingUnionVariant);
+      return err(SerdeError.code(SerdeErrorCode.NoMatchingUnionVariant));
     }
 
     const serialize = variant._serialize as (
       serializer: Serializer,
       value: Infer<T[number]>,
-    ) => void;
-    serialize(serializer, value);
+    ) => Result<void, Error>;
+    return serialize(serializer, value);
   }
 
-  _deserialize(deserializer: Deserializer): Infer<T[number]>{
+  _deserialize(deserializer: Deserializer): Result<Infer<T[number]>, Error>{
     const record = deserializer.record();
 
     for(const variant of this.variants){
-      try{
-        const value = variant._deserialize(deserializer);
-        if(variant._inspect(value)) return value as Infer<T[number]>;
-      }catch{
-        // Try the next variant from the same parser position.
+      const r1 = variant._deserialize(deserializer);
+      if(r1.ok && variant._inspect(r1.data)){
+        return ok(r1.data as Infer<T[number]>);
       }
+
+      // Try the next variant from the same parser position.
       record.restore();
     }
 
-    throw SerdeError.code(SerdeErrorCode.NoMatchingUnionVariant);
+    return err(SerdeError.code(SerdeErrorCode.NoMatchingUnionVariant));
   }
 
   _miss(): Infer<T[number]> | undefined{
@@ -692,15 +727,15 @@ class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>
     return value === null || this.inner._inspect(value);
   }
 
-  _serialize(serializer: Serializer, value: T["_inferType"] | null): void{
+  _serialize(serializer: Serializer, value: T["_inferType"] | null): Result<void, Error>{
     if(value === null){
-      serializer.serializeNone();
+      return serializer.serializeNone();
     }else{
-      this.inner._serialize(serializer, value);
+      return this.inner._serialize(serializer, value);
     }
   }
 
-  _deserialize(deserializer: Deserializer): T["_inferType"] | null{
+  _deserialize(deserializer: Deserializer): Result<T["_inferType"] | null, Error>{
     return deserializer.deserializeOption(new OptionVisitor(this.inner._deserialize));
   }
 
@@ -730,16 +765,16 @@ class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferType"]>{
     return this.inner._inspect(value);
   }
 
-  _serialize(serializer: Serializer, value: T["_inferType"]): void{
-    this.inner._serialize(serializer, value);
+  _serialize(serializer: Serializer, value: T["_inferType"]): Result<void, Error>{
+    return this.inner._serialize(serializer, value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T["_inferType"], Error>{
+    return this.inner._deserialize(deserializer);
   }
 
   _miss(): T["_inferType"] | undefined{
     return this.value;
-  }
-
-  _deserialize(deserializer: Deserializer): T["_inferType"]{
-    return this.inner._deserialize(deserializer);
   }
 
   serdeWith(serde: Serde<T["_inferType"]>){
@@ -756,15 +791,15 @@ class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] | undef
     return value === undefined || this.inner._inspect(value);
   }
 
-  _serialize(serializer: Serializer, value: T["_inferType"] | undefined): void{
+  _serialize(serializer: Serializer, value: T["_inferType"] | undefined): Result<void, Error>{
     if(value === undefined){
-      serializer.serializeNone();
+      return serializer.serializeNone();
     }else{
-      this.inner._serialize(serializer, value);
+      return this.inner._serialize(serializer, value);
     }
   }
 
-  _deserialize(deserializer: Deserializer): T["_inferType"] | undefined{
+  _deserialize(deserializer: Deserializer): Result<T["_inferType"] | undefined, Error>{
     return deserializer.deserializeOption(new OptionVisitor(this.inner._deserialize));
   }
 
@@ -782,23 +817,23 @@ class SerdeSchema<T extends Schema> implements Schema<T["_inferType"]>{
 
   constructor(
     private inner: T,
-    private serialize: SerializeElement<T["_inferType"]> | undefined,
-    private deserialize: DeserializeElement<T["_inferType"]> | undefined,
+    private serialize: Serialize<T["_inferType"]> | undefined,
+    private deserialize: Deserialize<T["_inferType"]> | undefined,
   ){}
 
   _inspect(value: unknown): boolean{
     return this.inner._inspect(value);
   }
 
-  _serialize(serializer: Serializer, value: T["_inferType"]): void{
+  _serialize(serializer: Serializer, value: T["_inferType"]): Result<void, Error>{
     if(this.serialize === undefined){
-      this.inner._serialize(serializer, value);
+      return this.inner._serialize(serializer, value);
     }else{
-      this.serialize(serializer, value);
+      return this.serialize(serializer, value);
     }
   }
 
-  _deserialize(deserializer: Deserializer): T["_inferType"]{
+  _deserialize(deserializer: Deserializer): Result<T["_inferType"], Error>{
     if(this.deserialize === undefined){
       return this.inner._deserialize(deserializer);
     }else{

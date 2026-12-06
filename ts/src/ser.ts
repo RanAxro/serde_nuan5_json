@@ -1,7 +1,8 @@
 import { getType } from "./utils/get_type";
+import { err, ok, type Result } from "./core/error";
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "./error";
-import { SerializeMap, SerializeSeq, Serializer, type SerializeElement } from "./core/ser/ser";
-import { SERIALIZE_ANY_ELEMENT, SERIALIZE_DATE_ELEMENT, SERIALIZE_NONE_ELEMENT } from "./core/ser/impl";
+import { SerializeMap, SerializeSeq, Serializer, type Serialize } from "./core/ser/ser";
+import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE } from "./core/ser/impl";
 
 
 export enum NumericMapFeature{
@@ -29,80 +30,96 @@ export class Nuan5JsonSerializer extends Serializer{
   }
 
   /* @inline */
-  serializeAnyBool(value: boolean): void{
-    this.serializeBool(value);
+  serializeAnyBool(value: boolean): Result<void, Error>{
+    return this.serializeBool(value);
   }
   /* @inline */
-  serializeAnyNumber(value: number): void{
-    this.serializeNumber(value);
+  serializeAnyNumber(value: number): Result<void, Error>{
+    return this.serializeNumber(value);
   }
   /* @inline */
-  serializeAnyBigint(value: bigint): void{
-    this.serializeBigint(value);
+  serializeAnyBigint(value: bigint): Result<void, Error>{
+    return this.serializeBigint(value);
   }
   /* @inline */
-  serializeAnyString(value: string): void{
-    this.serializeString(value);
+  serializeAnyString(value: string): Result<void, Error>{
+    return this.serializeString(value);
   }
   /* @inline */
-  serializeAnyNone(): void{
-    this.serializeNone();
+  serializeAnyNone(): Result<void, Error>{
+    return this.serializeNone();
   }
   /* @inline */
-  serializeAnySymbol(value: symbol): void{
-    this.serializeSymbol(value);
+  serializeAnySymbol(value: symbol): Result<void, Error>{
+    return this.serializeSymbol(value);
   }
   /* @inline */
-  serializeAnyDate(value: Date): void{
-    SERIALIZE_DATE_ELEMENT(this, value);
+  serializeAnyDate(value: Date): Result<void, Error>{
+    return SERIALIZE_DATE(this, value);
   }
   /* @inline */
-  serializeAnyArray(value: Array<any>): void{
-    const serializeSeq = this.serializeSeq(value.length);
+  serializeAnyArray(value: Array<any>): Result<void, Error>{
+    const r1 = this.serializeSeq(value.length);
+    if(!r1.ok) return err(r1.error);
+    const serializeSeq = r1.data;
+
     for(let i = 0; i < value.length; i++){
-      serializeSeq.serializeElement(value[i], SERIALIZE_ANY_ELEMENT);
+      const r2 = serializeSeq.serializeElement(value[i], SERIALIZE_ANY);
+      if(!r2.ok) return err(r2.error);
     }
-    serializeSeq.end();
+    return serializeSeq.end();
   }
   /* @inline */
-  serializeAnySet(value: Set<any>): void{
-    const serializeSeq = this.serializeSeq(value.size);
+  serializeAnySet(value: Set<any>): Result<void, Error>{
+    const r1 = this.serializeSeq(value.size);
+    if(!r1.ok) return err(r1.error);
+    const serializeSeq = r1.data;
+
     for(const item of value){
-      serializeSeq.serializeElement(item, SERIALIZE_ANY_ELEMENT);
+      const r2 = serializeSeq.serializeElement(item, SERIALIZE_ANY);
+      if(!r2.ok) return err(r2.error);
     }
-    serializeSeq.end();
+    return serializeSeq.end();
   }
   /* @inline */
-  serializeAnyMap(value: Map<any, any>): void{
-    const serializeMap = this.serializeMap(value.size);
+  serializeAnyMap(value: Map<any, any>): Result<void, Error>{
+    const r1 = this.serializeMap(value.size);
+    if(!r1.ok) return err(r1.error);
+    const serializeMap = r1.data;
+
     for(const entry of value){
       if(!serializeMap.inspect(entry[0], entry[1])) break;
     }
     for(const entry of value){
-      serializeMap.serializeEntry(
-        entry[0], SERIALIZE_ANY_ELEMENT,
-        entry[1], SERIALIZE_ANY_ELEMENT,
+      const r2 = serializeMap.serializeEntry(
+        entry[0], SERIALIZE_ANY,
+        entry[1], SERIALIZE_ANY,
       );
+      if(!r2.ok) return err(r2.error);
     }
-    serializeMap.end();
+    return serializeMap.end();
   }
   /* @inline */
-  serializeAnyObject(value: object): void{
+  serializeAnyObject(value: object): Result<void, Error>{
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record);
     const len = keys.length;
-    const serializeMap = this.serializeMap(len);
+    const r1 = this.serializeMap(len);
+    if(!r1.ok) return err(r1.error);
+    const serializeMap = r1.data;
+
     for(let i = 0; i < len; i++){
       const key = keys[i]!;
-      serializeMap.serializeEntry(
-        key, SERIALIZE_ANY_ELEMENT,
-        record[key], SERIALIZE_ANY_ELEMENT,
+      const r2 = serializeMap.serializeEntry(
+        key, SERIALIZE_ANY,
+        record[key], SERIALIZE_ANY,
       );
+      if(!r2.ok) return err(r2.error);
     }
-    serializeMap.end();
+    return serializeMap.end();
   }
 
-  override serializeAny(value: any): void{
+  override serializeAny(value: any): Result<void, Error>{
     if(value === null || value === undefined){
       return this.serializeAnyNone();
     }
@@ -134,41 +151,47 @@ export class Nuan5JsonSerializer extends Serializer{
     return this.serializeAnyObject(value);
   }
   /* @inline */
-  override serializeBool(value: boolean): void{
+  override serializeBool(value: boolean): Result<void, Error>{
     this.output = this.formatter.writeBool(this.output, value);
+    return ok(void 0);
   }
   /* @inline */
-  override serializeNumber(value: number): void{
+  override serializeNumber(value: number): Result<void, Error>{
     if(Number.isFinite(value)){
       this.output = this.formatter.writeNumber(this.output, value);
     }else{
       this.output = this.formatter.writeNull(this.output);
     }
+    return ok(void 0);
   }
   /* @inline */
-  override serializeBigint(value: bigint): void{
+  override serializeBigint(value: bigint): Result<void, Error>{
     this.output = this.formatter.writeBigint(this.output, value);
+    return ok(void 0);
   }
   /* @inline */
-  override serializeString(value: string): void{
+  override serializeString(value: string): Result<void, Error>{
     this.output = formatEscapedStr(this.output, this.formatter, value);
+    return ok(void 0);
   }
   /* @inline */
-  override serializeNone(): void{
+  override serializeNone(): Result<void, Error>{
     this.output = this.formatter.writeNull(this.output);
+    return ok(void 0);
   }
   /* @inline */
-  override serializeSymbol(_value: symbol): void{
+  override serializeSymbol(_value: symbol): Result<void, Error>{
     this.output = this.formatter.writeNull(this.output);
+    return ok(void 0);
   }
   /* @inline */
-  override serializeSeq(len: number): SerializeSeq{
+  override serializeSeq(len: number): Result<SerializeSeq, Error>{
     this.output = this.formatter.beginArray(this.output, len);
-    return new Nuan5JsonSerializeSeq(this, len);
+    return ok(new Nuan5JsonSerializeSeq(this, len));
   }
   /* @inline */
-  override serializeMap(len: number): SerializeMap{
-    return new Nuan5JsonSerializeMap(this, len);
+  override serializeMap(len: number): Result<SerializeMap, Error>{
+    return ok(new Nuan5JsonSerializeMap(this, len));
   }
 }
 
@@ -198,15 +221,19 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
     return false;
   }
 
-  override serializeElement<T>(element: T, serializeElement: SerializeElement<T>): void{
+  override serializeElement<T>(element: T, serializeElement: Serialize<T>): Result<void, Error>{
     this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
-    serializeElement(this.ser, element);
+    const r1 = serializeElement(this.ser, element);
+    if(!r1.ok) return err(r1.error);
+
     this.ser.output = this.ser.formatter.endArrayValue(this.ser.output);
     this.state = State.Rest;
+    return ok(void 0);
   }
 
-  override end(): void{
+  override end(): Result<void, Error>{
     this.ser.output = this.ser.formatter.endArray(this.ser.output, this.len);
+    return ok(void 0);
   }
 }
 
@@ -218,7 +245,7 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   protected toSeq = false;
   protected max = 0;
   protected asSeq: any[] | undefined;
-  protected asSeqSerialize: SerializeElement<any>[] | undefined;
+  protected asSeqSerialize: Serialize<any>[] | undefined;
   protected onceInspected: boolean = false;
 
   constructor(ser: Nuan5JsonSerializer, len: number){
@@ -262,10 +289,54 @@ class Nuan5JsonSerializeMap extends SerializeMap{
     }
   }
 
+  protected serializeObjectKey<K>(key: K, serializeKey: Serialize<K>): Result<void, Error>{
+    if(this.state === State.First) this.ser.output = this.ser.formatter.beginObject(this.ser.output);
+
+    this.ser.output = this.ser.formatter.beginObjectKey(this.ser.output, this.state == State.First);
+    const r1 = serializeKey(new MapKeySerializer(this.ser), key);
+    if(!r1.ok) return err(r1.error);
+
+    this.ser.output = this.ser.formatter.endObjectKey(this.ser.output);
+
+    this.state = State.Rest;
+    return ok(void 0);
+  }
+
+  protected serializeObjectValue<V>(value: V, serializeValue: Serialize<V>): Result<void, Error>{
+    this.ser.output = this.ser.formatter.beginObjectValue(this.ser.output);
+    const r1 = serializeValue(this.ser, value);
+    if(!r1.ok) return err(r1.error);
+
+    this.ser.output = this.ser.formatter.endObjectValue(this.ser.output);
+    return ok(void 0);
+  }
+
+  protected serializeNumericMapKey<K>(key: K, serializeKey: Serialize<K>): Result<void, Error>{
+    if(this.state === State.First) this.ser.output = this.ser.formatter.beginNumericMap(this.ser.output, this.len);
+
+    this.ser.output = this.ser.formatter.beginNumericMapKey(this.ser.output, this.state == State.First);
+    const r1 = serializeKey(new NumericMapKeySerializer(this.ser), key);
+    if(!r1.ok) return err(r1.error);
+    
+    this.ser.output = this.ser.formatter.endNumericMapKey(this.ser.output);
+
+    this.state = State.Rest;
+    return ok(void 0);
+  }
+
+  protected serializeNumericMapValue<V>(value: V, serializeValue: Serialize<V>): Result<void, Error>{
+    this.ser.output = this.ser.formatter.beginNumericMapValue(this.ser.output);
+    const r1 = serializeValue(this.ser, value);
+    if(!r1.ok) return err(r1.error);
+
+    this.ser.output = this.ser.formatter.endNumericMapValue(this.ser.output);
+    return ok(void 0);
+  }
+
   override serializeEntry<K, V>(
-    key: K, serializeKey: SerializeElement<K>,
-    value: V, serializeValue: SerializeElement<V>,
-  ): void{
+    key: K, serializeKey: Serialize<K>,
+    value: V, serializeValue: Serialize<V>,
+  ): Result<void, Error>{
     if(this.toSeq){
       if(this.asSeq === undefined || this.asSeqSerialize === undefined){
         this.asSeq = new Array(this.max);
@@ -273,66 +344,57 @@ class Nuan5JsonSerializeMap extends SerializeMap{
       }
       this.asSeq[key as number - 1] = value;
       this.asSeqSerialize[key as number - 1] = serializeValue;
-      return;
+      return ok(void 0);
     }
 
-    if(value === undefined) return;
+    // If the value is undefined, it indicates that the field does not exist.
+    if(value === undefined) return ok(void 0);
     
     switch(this.mapKind){
-      case MapKind.Object:
-        if(this.state === State.First) this.ser.output = this.ser.formatter.beginObject(this.ser.output);
+      case MapKind.Object: {
+        const r1 = this.serializeObjectKey(key, serializeKey);
+        if(!r1.ok) return err(r1.error);
 
-        this.ser.output = this.ser.formatter.beginObjectKey(this.ser.output, this.state == State.First);
-        serializeKey(new MapKeySerializer(this.ser), key);
-        this.ser.output = this.ser.formatter.endObjectKey(this.ser.output);
+        return this.serializeObjectValue(value, serializeValue);
+      }
+      case MapKind.NumericMap: {
+        const r1 = this.serializeNumericMapKey(key, serializeKey);
+        if(!r1.ok) return err(r1.error);
 
-        this.ser.output = this.ser.formatter.beginObjectValue(this.ser.output);
-        serializeValue(this.ser, value);
-        this.ser.output = this.ser.formatter.endObjectValue(this.ser.output);
-
-        this.state = State.Rest;
-        break;
-      case MapKind.NumericMap:
-        if(this.state === State.First) this.ser.output = this.ser.formatter.beginNumericMap(this.ser.output, this.len);
-        else this.ser.output = this.ser.formatter.endNumericMapValue(this.ser.output);
-
-        this.ser.output = this.ser.formatter.beginNumericMapKey(this.ser.output, this.state == State.First);
-        serializeKey(new NumericMapKeySerializer(this.ser), key);
-        this.ser.output = this.ser.formatter.endNumericMapKey(this.ser.output);
-
-        this.ser.output = this.ser.formatter.beginNumericMapValue(this.ser.output);
-        serializeValue(this.ser, value);
-        this.ser.output = this.ser.formatter.endNumericMapValue(this.ser.output);
-
-        this.state = State.Rest;
-        break;
+        return this.serializeNumericMapValue(value, serializeValue);
+      }
     }
   }
 
-  serializeAsSeq(): void{
-    const serializeSeq = this.ser.serializeSeq(this.max);
+  serializeAsSeq(): Result<void, Error>{
+    const r1 = this.ser.serializeSeq(this.max);
+    if(!r1.ok) return err(r1.error);
+    const serializeSeq = r1.data;
+
     for(let i = 0; i < this.max; i++){
       const value = this.asSeq?.[i];
       const serialize = this.asSeqSerialize?.[i];
       if(serialize === undefined){
-        serializeSeq.serializeElement(null, SERIALIZE_NONE_ELEMENT);
+        const r1 = serializeSeq.serializeElement(null, SERIALIZE_NONE);
+        if(!r1.ok) return err(r1.error);
       }else{
-        serializeSeq.serializeElement(value, serialize);
+        const r1 = serializeSeq.serializeElement(value, serialize);
+        if(!r1.ok) return err(r1.error);
       }
     }
-    serializeSeq.end();
+    return serializeSeq.end();
   }
 
-  override end(): void{
+  override end(): Result<void, Error>{
     if(this.toSeq) return this.serializeAsSeq();
 
     switch(this.mapKind){
       case MapKind.Object:
         this.ser.output = this.ser.formatter.endObject(this.ser.output);
-        break;
+        return ok(void 0);
       case MapKind.NumericMap:
         this.ser.output = this.ser.formatter.endNumericMap(this.ser.output, this.len);
-        break;
+        return ok(void 0);
     }
   }
 }
@@ -346,52 +408,52 @@ class MapKeySerializer extends Serializer{
   }
 
   /* @inline */
-  override serializeAny(value: any): void{
+  override serializeAny(value: any): Result<void, Error>{
     if(Number.isFinite(value)){
-      this.serializeNumber(value);
+      return this.serializeNumber(value);
     }else if(typeof value === "bigint"){
-      this.serializeBigint(value);
+      return this.serializeBigint(value);
     }else if(typeof value === "string"){
-      this.serializeString(value);
+      return this.serializeString(value);
     }else{
-      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+      return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
     }
   }
   /* @inline */
-  override serializeBool(_value: boolean): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeBool(_value: boolean): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeNumber(value: number): void{
+  override serializeNumber(value: number): Result<void, Error>{
     if(Number.isFinite(value)){
-      this.ser.serializeString(value + "");
+      return this.ser.serializeString(value + "");
     }else{
-      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeFinite);
+      return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
     }
   }
   /* @inline */
-  override serializeBigint(value: bigint): void{
-    this.ser.serializeString(value.toString());
+  override serializeBigint(value: bigint): Result<void, Error>{
+    return this.ser.serializeString(value.toString());
   }
   /* @inline */
-  override serializeString(value: string): void{
-    this.ser.serializeString(value);
+  override serializeString(value: string): Result<void, Error>{
+    return this.ser.serializeString(value);
   }
   /* @inline */
-  override serializeNone(): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeNone(): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeSymbol(_value: symbol): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeSymbol(_value: symbol): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeSeq(_len: number): SerializeSeq{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeSeq(_len: number): Result<SerializeSeq, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeMap(_len: number): SerializeMap{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeMap(_len: number): Result<SerializeMap, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
 }
 
@@ -404,50 +466,50 @@ class NumericMapKeySerializer extends Serializer{
   }
 
   /* @inline */
-  override serializeAny(value: any): void{
+  override serializeAny(value: any): Result<void, Error>{
     if(Number.isFinite(value)){
-      this.serializeNumber(value);
+      return this.serializeNumber(value);
     }else if(typeof value === "bigint"){
-      this.serializeBigint(value);
+      return this.serializeBigint(value);
     }else{
-      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+      return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
     }
   }
   /* @inline */
-  override serializeBool(_value: boolean): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeBool(_value: boolean): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeNumber(value: number): void{
+  override serializeNumber(value: number): Result<void, Error>{
     if(Number.isFinite(value)){
-      this.ser.serializeNumber(value);
+      return this.ser.serializeNumber(value);
     }else{
-      throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeFinite);
+      return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
     }
   }
   /* @inline */
-  override serializeBigint(value: bigint): void{
-    this.ser.serializeBigint(value);
+  override serializeBigint(value: bigint): Result<void, Error>{
+    return this.ser.serializeBigint(value);
   }
   /* @inline */
-  override serializeString(_value: string): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeString(_value: string): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeNone(): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeNone(): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeSymbol(_value: symbol): void{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeSymbol(_value: symbol): Result<void, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeSeq(_len: number): SerializeSeq{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeSeq(_len: number): Result<SerializeSeq, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
   /* @inline */
-  override serializeMap(_len: number): SerializeMap{
-    throw Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber);
+  override serializeMap(_len: number): Result<SerializeMap, Error>{
+    return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
   }
 }
 

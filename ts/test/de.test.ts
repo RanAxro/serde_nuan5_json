@@ -7,7 +7,7 @@ describe("deserialize", () => {
     const input = "[null, true, false]";
     const test = [null, true, false];
 
-    expect(Nuan5Json.deserialize(input)).toEqual(test);
+    expect(Nuan5Json.deserializeAny(input)).toEqual(test);
   });
 
   it("deserialize array", () => {
@@ -18,7 +18,7 @@ describe("deserialize", () => {
       [-38e17, "ass"],
     ]);
 
-    expect(Nuan5Json.deserialize(input)).toEqual(test);
+    expect(Nuan5Json.deserializeAny(input)).toEqual(test);
   });
 
   it("deserialize object", () => {
@@ -28,6 +28,6 @@ describe("deserialize", () => {
       ["right", 2],
     ]);
 
-    expect(Nuan5Json.deserialize(input)).toEqual(test);
+    expect(Nuan5Json.deserializeAny(input)).toEqual(test);
   });
 });

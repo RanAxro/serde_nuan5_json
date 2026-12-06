@@ -1,43 +1,43 @@
-import { SerdeError, SerdeErrorCode } from "../error";
+import { SerdeError, SerdeErrorCode, type Result, err } from "../error";
 
 
 export abstract class Deserializer{
   abstract record(): DeserializerRecord;
 
-  abstract deserializeAny<T>(visitor: Visitor<T>): T;
-  abstract deserializeBool<T>(visitor: Visitor<T>): T;
-  abstract deserializeNumber<T>(visitor: Visitor<T>): T;
-  abstract deserializeBigint<T>(visitor: Visitor<T>): T;
-  abstract deserializeString<T>(visitor: Visitor<T>): T;
-  abstract deserializeOption<T>(visitor: Visitor<T>): T;
-  abstract deserializeSeq<T>(visitor: Visitor<T>): T;
-  abstract deserializeMap<T>(visitor: Visitor<T>): T;
+  abstract deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeBool<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeNumber<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeBigint<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeString<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeOption<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeSeq<T>(visitor: Visitor<T>): Result<T, Error>;
+  abstract deserializeMap<T>(visitor: Visitor<T>): Result<T, Error>;
 }
 
 export abstract class Visitor<T>{
-  visitBool(value: boolean): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitBool(value: boolean): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitNumber(value: number): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitNumber(value: number): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitBigint(value: bigint): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitBigint(value: bigint): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitString(value: string): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitString(value: string): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitNone(): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitNone(): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitSome(de: Deserializer): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitSome(de: Deserializer): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitSeq(seq: SeqAccess): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitSeq(seq: SeqAccess): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
-  visitMap(map: MapAccess): T{
-    throw SerdeError.code(SerdeErrorCode.UnexpectedValue);
+  visitMap(map: MapAccess): Result<T, Error>{
+    return err(SerdeError.code(SerdeErrorCode.UnexpectedValue));
   }
 }
 
@@ -45,13 +45,13 @@ export abstract class DeserializerRecord{
   abstract restore(): void;
 }
 
-export type DeserializeElement<T> = (deserializer: Deserializer) => T;
+export type Deserialize<T> = (deserializer: Deserializer) => Result<T, Error>;
 
 export abstract class SeqAccess{
-  abstract nextElement<T>(deserializeElement: DeserializeElement<T>): T | undefined;
+  abstract nextElement<T>(deserializeElement: Deserialize<T>): Result<T | undefined, Error>;
 }
 
 export abstract class MapAccess{
-  abstract nextKey<K>(deserializeKey: DeserializeElement<K>): K | undefined;
-  abstract nextValue<V>(deserializeValue: DeserializeElement<V>): V;
+  abstract nextKey<K>(deserializeKey: Deserialize<K>): Result<K | undefined, Error>;
+  abstract nextValue<V>(deserializeValue: Deserialize<V>): Result<V, Error>;
 }

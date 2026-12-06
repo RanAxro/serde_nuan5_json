@@ -39,6 +39,7 @@ export enum Nuan5JsonSerdeType{
   String,
   Null,
   Array,
+  NumericMap,
   Object,
 }
 
