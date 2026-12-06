@@ -34,7 +34,7 @@ export class AnyVisitor extends Visitor<unknown>{
     return ok(array);
   }
   override visitMap(map: MapAccess): Result<unknown, Error>{
-    const m: Map<unknown, unknown> = new Map();
+    const record: Record<string, unknown> = {};
     for(;;){
       const r1 = map.nextKey(DESERIALIZE_ANY);
       if(!r1.ok) return err(r1.error);
@@ -45,9 +45,14 @@ export class AnyVisitor extends Visitor<unknown>{
       if(!r2.ok) return err(r2.error);
       const value = r2.data;
 
-      m.set(key, value);
+      Object.defineProperty(record, String(key), {
+        value,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     }
-    return ok(m);
+    return ok(record);
   }
 }
 export class BoolVisitor extends Visitor<boolean>{
@@ -126,7 +131,7 @@ export class RegExpVisitor extends Visitor<RegExp>{
       if(!r2.ok) return err(r2.error);
       const value = r2.data;
 
-      switch(value){
+      switch(key){
         case "source": source = value; break;
         case "flags": flags = value; break;
       }

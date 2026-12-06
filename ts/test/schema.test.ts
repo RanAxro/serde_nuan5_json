@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import { SerdeError, SerdeErrorCode } from "../src/core/error";
 import {
+  array,
   date,
   enumOf,
   enumeration,
   looseObject,
+  map,
   number,
   object,
   record,
+  set,
   strictObject,
   string,
   tuple,
@@ -270,6 +273,44 @@ describe("object schema", () => {
       Nuan5Json.tryDeserialize('{"ID":1,"nickname":"Ran","extra":true}', strict).ok,
     ).toBe(false);
     expect(Nuan5Json.tryDeserialize('{"ID":1,"name":"Ran"}', source).ok).toBe(false);
+  });
+
+  it("throws when rename or alias keys conflict", () => {
+    const shape = {
+      id: number(),
+      name: string(),
+    };
+
+    expect(() => object(shape).rename({ id: "name" })).toThrow(/key conflict/i);
+    expect(() => object(shape).alias({ id: ["name"] })).toThrow(/key conflict/i);
+    expect(() => object(shape).rename({ id: "key", name: "key" })).toThrow(
+      /key conflict/i,
+    );
+  });
+});
+
+describe("default values", () => {
+  it("clones collection defaults for every deserialized value", () => {
+    const schema = object({
+      array: array(number()).default([1, 2]),
+      set: set(number()).default(new Set([1, 2])),
+      map: map(string(), number()).default(new Map([["value", 1]])),
+    });
+
+    const first = Nuan5Json.deserialize("{}", schema);
+    const second = Nuan5Json.deserialize("{}", schema);
+
+    expect(first.array).not.toBe(second.array);
+    expect(first.set).not.toBe(second.set);
+    expect(first.map).not.toBe(second.map);
+
+    first.array.push(3);
+    first.set.add(3);
+    first.map.set("second", 2);
+
+    expect(second.array).toEqual([1, 2]);
+    expect(second.set).toEqual(new Set([1, 2]));
+    expect(second.map).toEqual(new Map([["value", 1]]));
   });
 });
 

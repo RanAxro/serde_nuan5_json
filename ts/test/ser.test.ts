@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "../src/error";
+import { regExp } from "../src/core/schema/impl";
+import { Nuan5JsonSerializer, PrettyFormatter } from "../src/ser";
 
 describe("serialize", () => {
   it.each([
@@ -35,6 +37,24 @@ describe("serialize", () => {
     expect(Nuan5Json.serializeAny(input)).toBe('[null,"v2",null,null,null,"v6"]');
   });
 
+  it("does not serialize sparse maps containing null as arrays", () => {
+    const input = new Map<number, string | null>([
+      [1, "v1"],
+      [2, null],
+    ]);
+
+    expect(Nuan5Json.serializeAny(input)).toBe('[:1:"v1",2:null]');
+  });
+
+  it("ignores undefined values when choosing a sparse array", () => {
+    const input = new Map<number, string | undefined>([
+      [22, undefined],
+      [2, "v2"],
+    ]);
+
+    expect(Nuan5Json.serializeAny(input)).toBe('[null,"v2"]');
+  });
+
   it("serializes a Map with other keys as an object", () => {
     const input = new Map<string, number>([
       ["hp", 100],
@@ -46,6 +66,12 @@ describe("serialize", () => {
 
   it("pretty-prints with a configurable indentation", () => {
     expect(Nuan5Json.serializeAny([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
+  });
+
+  it("serializes empty maps and objects with both delimiters", () => {
+    expect(Nuan5Json.serializeAny({})).toBe("{}");
+    expect(Nuan5Json.serializeAny(new Map())).toBe("{}");
+    expect(Nuan5Json.serializeAny({}, { pretty: true })).toBe("{}");
   });
 
   it("escapes strings and map keys", () => {
@@ -65,5 +91,37 @@ describe("serialize", () => {
     const input = new Map<unknown, string>([[true, "invalid"]]);
 
     expect(() => Nuan5Json.serializeAny(input)).toThrow(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
+  });
+
+  it("round-trips RegExp source and flags", () => {
+    const input = /ab+/gi;
+    const output = Nuan5Json.serialize(input, regExp());
+    const value = Nuan5Json.deserialize(output, regExp());
+
+    expect(output).toBe('{"source":"ab+","flags":"gi"}');
+    expect(value.source).toBe(input.source);
+    expect(value.flags).toBe(input.flags);
+  });
+
+  it("dispatches Date, RegExp, and symbol values from serializeAny", () => {
+    expect(Nuan5Json.serializeAny(new Date("2024-01-02T03:04:05.000Z"))).toBe(
+      '"2024-01-02T03:04:05.000Z"',
+    );
+    expect(Nuan5Json.serializeAny(/ab+/gi)).toBe(
+      '{"source":"ab+","flags":"gi"}',
+    );
+    expect(Nuan5Json.serializeAny(Symbol("value"))).toBe("null");
+  });
+
+  it("restores PrettyFormatter state with a serializer record", () => {
+    const serializer = new Nuan5JsonSerializer(new PrettyFormatter());
+    const record = serializer.record();
+
+    expect(serializer.serializeSeq(1).ok).toBe(true);
+    record.restore();
+
+    expect(serializer.output).toBe("");
+    expect(serializer.serializeAny(["ok"]).ok).toBe(true);
+    expect(serializer.output).toBe('[\n  "ok"\n]');
   });
 });

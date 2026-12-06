@@ -30,11 +30,11 @@
 
 * An empty `Array` or `NumericMap` will always be serialized as `{}`.
 * Definition: `s: unsigned int`  
-  And: The maximum value of the NumericMap's keys `max`
+  And: The maximum value of the SparseArray's keys `max`
 
   In most cases, The value of the `s` in Infinity Nikki is `10`.
 
-  if `max <= s`. `NumericMap A` will actually be serialized as `Array B`
+  if `max <= s`. `SparseArray A` will actually be serialized as `Array B`
 
   The value of `A[i]` will be filled into `B[i-1]`, and finally, the empty space in `B` will be filled with `null`.
   ```json
@@ -49,6 +49,7 @@
   // B
   [null, "v2", "v3", null, null, "v6"]
   ```
+* If there are some values that are `null` in `SparseArray`, it will never be serialized as `Array`.
 
 ## Implements
 

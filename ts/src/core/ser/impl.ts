@@ -27,8 +27,8 @@ function serializeRegExp(serialize: Serializer, value: RegExp): Result<void, Err
   if(!r2.ok) return err(r2.error);
 
   const r3 = serializeMap.serializeEntry(
-    "source", SERIALIZE_STRING,
-    value.source, SERIALIZE_STRING,
+    "flags", SERIALIZE_STRING,
+    value.flags, SERIALIZE_STRING,
   );
   if(!r3.ok) return err(r3.error);
 

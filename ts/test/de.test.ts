@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
+import { bigint, map, number, string } from "../src/core/schema/impl";
+import { Nuan5JsonSerdeErrorCode } from "../src/error";
 
 describe("deserialize", () => {
   it("deserialize array", () => {
@@ -10,23 +12,23 @@ describe("deserialize", () => {
     expect(Nuan5Json.deserializeAny(input)).toEqual(test);
   });
 
-  it("deserialize array", () => {
+  it("deserialize numeric map", () => {
     const input = "[  : 12   :3,45:true  , -38e17:    \"ass\"]";
-    const test = new Map<number, any>([
-      [12, 3],
-      [45, true],
-      [-38e17, "ass"],
-    ]);
+    const test = {
+      "12": 3,
+      "45": true,
+      "-3800000000000000000": "ass",
+    };
 
     expect(Nuan5Json.deserializeAny(input)).toEqual(test);
   });
 
   it("deserialize object", () => {
     const input = '{"left": 1, "right": 2}';
-    const test = new Map<string, any>([
-      ["left", 1],
-      ["right", 2],
-    ]);
+    const test = {
+      left: 1,
+      right: 2,
+    };
 
     expect(Nuan5Json.deserializeAny(input)).toEqual(test);
   });
@@ -52,11 +54,123 @@ describe("deserialize", () => {
   it("applies autoBigint to nested values", () => {
     const input = '{"big": 9007199254740993, "nested": [18014398509481984]}';
 
-    expect(Nuan5Json.deserializeAny(input, { autoBigint: true })).toEqual(
-      new Map<unknown, unknown>([
-        ["big", 9007199254740993n],
-        ["nested", [18014398509481984n]],
-      ]),
+    expect(Nuan5Json.deserializeAny(input, { autoBigint: true })).toEqual({
+      big: 9007199254740993n,
+      nested: [18014398509481984n],
+    });
+  });
+
+  it("decodes escaped strings and unicode surrogate pairs", () => {
+    const input = '"line\\nquote\\"slash\\\\solidus\\/\\u4e2d\\uD83D\\uDE00"';
+
+    expect(Nuan5Json.deserializeAny(input)).toBe(
+      'line\nquote"slash\\solidus/中😀',
     );
+    expect(Nuan5Json.deserializeAny('{"a\\nb":1}')).toEqual({ "a\nb": 1 });
+  });
+
+  it("rejects invalid string escapes and unescaped control characters", () => {
+    const invalidEscape = Nuan5Json.tryDeserializeAny('"\\x"');
+    const controlCharacter = Nuan5Json.tryDeserializeAny('"line\nbreak"');
+
+    expect(invalidEscape.ok).toBe(false);
+    expect(controlCharacter.ok).toBe(false);
+    if(!invalidEscape.ok){
+      expect(invalidEscape.error).toMatchObject({
+        code: Nuan5JsonSerdeErrorCode.InvalidEscape,
+      });
+    }
+    if(!controlCharacter.ok){
+      expect(controlCharacter.error).toMatchObject({
+        code: Nuan5JsonSerdeErrorCode.ControlCharacterWhileParsingString,
+      });
+    }
+  });
+
+  it("allows invalid tails by default and can reject them", () => {
+    expect(Nuan5Json.deserializeAny("truejunk")).toBe(true);
+
+    const result = Nuan5Json.tryDeserializeAny("truejunk", {
+      allowInvalidTails: false,
+    });
+
+    expect(result.ok).toBe(false);
+    if(!result.ok){
+      expect(result.error).toMatchObject({
+        code: Nuan5JsonSerdeErrorCode.TrailingCharacters,
+      });
+    }
+  });
+
+  it("applies the tail option to schema-based deserialization", () => {
+    expect(Nuan5Json.deserialize("42 trailing", number())).toBe(42);
+    expect(Nuan5Json.tryDeserialize("42 trailing", number(), {
+      allowInvalidTails: false,
+    }).ok).toBe(false);
+  });
+
+  it("deserializes bigint zero", () => {
+    expect(Nuan5Json.deserialize("0", bigint())).toBe(0n);
+  });
+
+  it("preserves reserved property names", () => {
+    const value = Nuan5Json.deserializeAny(
+      '{"__proto__":{"polluted":true},"constructor":1}',
+    ) as Record<string, unknown>;
+
+    expect(Object.hasOwn(value, "__proto__")).toBe(true);
+    expect(Object.hasOwn(value, "constructor")).toBe(true);
+    expect(value["__proto__"]).toEqual({ polluted: true });
+    expect(value["constructor"]).toBe(1);
+    expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+    expect(value["polluted"]).toBeUndefined();
+  });
+
+  it("returns RecursionLimitExceeded for non-positive depths", () => {
+    for(const remainingDepth of [0, -1]){
+      const result = Nuan5Json.tryDeserializeAny("[]", { remainingDepth });
+
+      expect(result.ok).toBe(false);
+      if(!result.ok){
+        expect(result.error).toMatchObject({
+          code: Nuan5JsonSerdeErrorCode.RecursionLimitExceeded,
+        });
+      }
+    }
+  });
+
+  it("deserializes negative number and bigint object keys", () => {
+    const numberSchema = map(number(), string());
+    const bigintSchema = map(bigint(), string());
+    const numberText = Nuan5Json.serialize(
+      new Map([[-1, "number"]]),
+      numberSchema,
+    );
+    const bigintText = Nuan5Json.serialize(
+      new Map([[-1n, "bigint"]]),
+      bigintSchema,
+    );
+
+    expect(numberText).toBe('{"-1":"number"}');
+    expect(bigintText).toBe('{"-1":"bigint"}');
+    expect(Nuan5Json.deserialize(numberText, numberSchema)).toEqual(
+      new Map([[-1, "number"]]),
+    );
+    expect(Nuan5Json.deserialize(bigintText, bigintSchema)).toEqual(
+      new Map([[-1n, "bigint"]]),
+    );
+  });
+
+  it("skips null placeholders in compact sparse arrays", () => {
+    const schema = map(number(), string());
+    const input = new Map([
+      [2, "v2"],
+      [6, "v6"],
+    ]);
+    const text = Nuan5Json.serialize(input, schema);
+
+    expect(text).toBe('[null,"v2",null,null,null,"v6"]');
+    expect(Nuan5Json.deserialize(text, schema)).toEqual(input);
+    expect(Nuan5Json.deserialize("[null]", schema)).toEqual(new Map());
   });
 });

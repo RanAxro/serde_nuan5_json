@@ -1613,7 +1613,7 @@ export class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferTy
   }
 
   _miss(): T["_inferType"] | undefined{
-    return this.value;
+    return cloneDefaultValue(this.value);
   }
 
   invalid(value: T["_inferType"]){
@@ -1740,7 +1740,7 @@ export class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
     const r2 = deserializer.deserializeAny(ANY_VISITOR);
     if(!r2.ok) return err(r2.error);
 
-    return ok(this.value);
+    return ok(cloneDefaultValue(this.value));
   }
 
   _miss(): T["_inferType"] | undefined{
@@ -1794,7 +1794,7 @@ export class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
     record.restore();
     deserializer.deserializeAny(ANY_VISITOR);
 
-    return ok(this.value);
+    return ok(cloneDefaultValue(this.value));
   }
 
   _miss(): T["_inferType"] | undefined{
@@ -1888,6 +1888,76 @@ function isRecordObject(value: unknown): value is Record<string, unknown>{
   return prototype === Object.prototype || prototype === null;
 }
 
+function cloneDefaultValue<T>(value: T): T{
+  return cloneDefaultValueWithSeen(value, new WeakMap());
+}
+
+function cloneDefaultValueWithSeen<T>(value: T, seen: WeakMap<object, unknown>): T{
+  if(value === null || typeof value !== "object"){
+    return value;
+  }
+
+  const existing = seen.get(value);
+  if(existing !== undefined){
+    return existing as T;
+  }
+
+  if(value instanceof Date){
+    return new Date(value.getTime()) as T;
+  }
+  if(value instanceof RegExp){
+    return new RegExp(value.source, value.flags) as T;
+  }
+  if(value instanceof Map){
+    const clone = new Map();
+    seen.set(value, clone);
+    for(const [key, element] of value){
+      clone.set(
+        cloneDefaultValueWithSeen(key, seen),
+        cloneDefaultValueWithSeen(element, seen),
+      );
+    }
+    return clone as T;
+  }
+  if(value instanceof Set){
+    const clone = new Set();
+    seen.set(value, clone);
+    for(const element of value){
+      clone.add(cloneDefaultValueWithSeen(element, seen));
+    }
+    return clone as T;
+  }
+  if(Array.isArray(value)){
+    const clone: unknown[] = new Array(value.length);
+    seen.set(value, clone);
+    for(const key of Reflect.ownKeys(value)){
+      if(key === "length") continue;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+      if("value" in descriptor){
+        descriptor.value = cloneDefaultValueWithSeen(descriptor.value, seen);
+      }
+      Object.defineProperty(clone, key, descriptor);
+    }
+    return clone as T;
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  if(prototype !== Object.prototype && prototype !== null){
+    return value;
+  }
+
+  const clone = Object.create(prototype) as Record<PropertyKey, unknown>;
+  seen.set(value, clone);
+  for(const key of Reflect.ownKeys(value)){
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+    if("value" in descriptor){
+      descriptor.value = cloneDefaultValueWithSeen(descriptor.value, seen);
+    }
+    Object.defineProperty(clone, key, descriptor);
+  }
+  return clone as T;
+}
+
 function setObjectProperty(object: Record<string, unknown>, key: string, value: unknown): void{
   Object.defineProperty(object, key, {
     value,
@@ -1903,17 +1973,33 @@ function generateObjectKeyTable<T extends Record<string, Schema>>(
   fieldAlias: { readonly [K in keyof T]?: readonly string[] },
 ): Readonly<Record<string, string>>{
   const keyTable = Object.create(null) as Record<string, string>;
+  const addKey = (rawKey: string, field: string): void => {
+    const existing = keyTable[rawKey];
+    if(existing !== undefined && existing !== field){
+      throw new Error(
+        "Object Schema key conflict: " + JSON.stringify(rawKey)
+        + " is used by fields " + JSON.stringify(existing)
+        + " and " + JSON.stringify(field) + ".",
+      );
+    }
+    keyTable[rawKey] = field;
+  };
+
+  for(const key of Object.keys(shape) as (keyof T)[]){
+    addKey(String(key), String(key));
+  }
+
   for(const key of Object.keys(shape) as (keyof T)[]){
     const aliases = fieldAlias[key];
     if(aliases !== undefined){
       for(const alias of aliases){
-        keyTable[alias] = String(key);
+        addKey(alias, String(key));
       }
     }
 
     const rename = fieldRename[key];
     if(rename !== undefined){
-      keyTable[rename] = String(key);
+      addKey(rename, String(key));
     }
   }
   return Object.freeze(keyTable);

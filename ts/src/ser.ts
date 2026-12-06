@@ -1,8 +1,14 @@
 import { getType } from "./utils/get_type";
 import { err, ok, type Result } from "./core/error";
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "./error";
-import { SerializeMap, SerializeSeq, Serializer, SerializerRecord, type Serialize } from "./core/ser/ser";
-import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE } from "./core/ser/impl";
+import {
+  SerializeMap,
+  SerializeSeq,
+  Serializer,
+  SerializerRecord,
+  type Serialize,
+} from "./core/ser/ser";
+import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE, SERIALIZE_REGEXP } from "./core/ser/impl";
 
 
 export enum NumericMapFeature{
@@ -12,17 +18,12 @@ export enum NumericMapFeature{
 }
 
 export class Nuan5JsonSerializerRecord extends SerializerRecord{
-  readonly ser: Nuan5JsonSerializer;
-  readonly output: string;
-
-  constructor(ser: Nuan5JsonSerializer){
+  constructor(protected readonly restoreState: () => void){
     super();
-    this.ser = ser;
-    this.output = ser.output;
   }
 
   override restore(): void{
-    this.ser.output = this.output;
+    this.restoreState();
   }
 }
 
@@ -45,7 +46,13 @@ export class Nuan5JsonSerializer extends Serializer{
   }
 
   override record(): Nuan5JsonSerializerRecord{
-    return new Nuan5JsonSerializerRecord(this);
+    const output = this.output;
+    const formatterRecord = this.formatter.record();
+
+    return new Nuan5JsonSerializerRecord(() => {
+      this.output = output;
+      formatterRecord.restore();
+    });
   }
 
   /* @inline */
@@ -75,6 +82,10 @@ export class Nuan5JsonSerializer extends Serializer{
   /* @inline */
   serializeAnyDate(value: Date): Result<void, Error>{
     return SERIALIZE_DATE(this, value);
+  }
+  /* @inline */
+  serializeAnyRegExp(value: RegExp): Result<void, Error>{
+    return SERIALIZE_REGEXP(this, value);
   }
   /* @inline */
   serializeAnyArray(value: Array<any>): Result<void, Error>{
@@ -156,11 +167,20 @@ export class Nuan5JsonSerializer extends Serializer{
     if(typeofValue === "string"){
       return this.serializeAnyString(value);
     }
+    if(typeofValue === "symbol"){
+      return this.serializeAnySymbol(value);
+    }
     if(Array.isArray(value)){
       return this.serializeAnyArray(value);
     }
 
     const getTypeValue = getType(value);
+    if(getTypeValue === "date"){
+      return this.serializeAnyDate(value as Date);
+    }
+    if(getTypeValue === "regexp"){
+      return this.serializeAnyRegExp(value as RegExp);
+    }
     if(getTypeValue === "set"){
       return this.serializeAnySet(value);
     }
@@ -275,11 +295,14 @@ class Nuan5JsonSerializeMap extends SerializeMap{
   }
 
   override inspect(key: unknown, value: unknown): boolean{
+    if(value === undefined) return true;
+
     if(!this.onceInspected){
       this.mapKind = MapKind.NumericMap;
       this.toSeq = true;
       this.onceInspected = true;
     }
+    if(value === null) this.toSeq = false;
 
     switch(this.ser.numericMapFeature){
       case NumericMapFeature.None:
@@ -406,6 +429,17 @@ class Nuan5JsonSerializeMap extends SerializeMap{
 
   override end(): Result<void, Error>{
     if(this.toSeq) return this.serializeAsSeq();
+
+    if(this.state === State.First){
+      switch(this.mapKind){
+        case MapKind.Object:
+          this.ser.output = this.ser.formatter.beginObject(this.ser.output);
+          break;
+        case MapKind.NumericMap:
+          this.ser.output = this.ser.formatter.beginNumericMap(this.ser.output, this.len);
+          break;
+      }
+    }
 
     switch(this.mapKind){
       case MapKind.Object:
@@ -595,7 +629,33 @@ const CHAR_TO_ESCAPE = /["\\\u0000-\u001f]/;
 
 
 
+
+
+export abstract class FormatterRecord{
+  abstract restore(): void;
+}
+
+class NoneFormatterRecord extends FormatterRecord{
+  override restore(): void{}
+}
+
+const NONE_FORMATTER_RECORD = new NoneFormatterRecord();
+
+class PrettyFormatterRecord extends FormatterRecord{
+  constructor(protected readonly restoreState: () => void){
+    super();
+  }
+
+  override restore(): void{
+    this.restoreState();
+  }
+}
+
+
 export abstract class Formatter{
+  record(): FormatterRecord{
+    return NONE_FORMATTER_RECORD;
+  }
   /* @inline */
   writeNull(buf: string): string{
     return buf + "null";
@@ -757,13 +817,22 @@ export class CompactFormatter extends Formatter{
 export class PrettyFormatter extends Formatter{
   protected currentIndent: number;
   protected hasValue: boolean;
-  protected indent: string;
+  readonly indent: string;
 
   constructor(indent: string = "  "){
     super();
     this.currentIndent = 0;
     this.hasValue = false;
     this.indent = indent;
+  }
+
+  override record(): PrettyFormatterRecord{
+    const currentIndent = this.currentIndent;
+    const hasValue = this.hasValue;
+    return new PrettyFormatterRecord(() => {
+      this.currentIndent = currentIndent;
+      this.hasValue = hasValue;
+    });
   }
 
   /* @inline */

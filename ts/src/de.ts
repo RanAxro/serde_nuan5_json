@@ -19,6 +19,7 @@ const CHAR = {
   Plus: 0x2B,             // "+"
   Hypen: 0x2D,            // "-"
   Dot: 0x2E,              // "."
+  Solidus: 0x2F,          // "/"
   Num0: 0x30,             // "0"
   Num1: 0x31,             // "1"
   Num2: 0x32,             // "2"
@@ -29,11 +30,17 @@ const CHAR = {
   Num7: 0x37,             // "7"
   Num8: 0x38,             // "8"
   Num9: 0x39,             // "9"
+  A: 0x41,                // "A"
   E: 0x45,                // "E"
+  F: 0x46,                // "F"
+  a: 0x61,                // "a"
+  b: 0x62,                // "b"
   e: 0x65,                // "e"
   f: 0x66,                // "f"
   n: 0x6E,                // "n"
+  r: 0x72,                // "r"
   t: 0x74,                // "t"
+  u: 0x75,                // "u"
   OpenBracket: 0x5B,      // "["
   OpenBrace: 0x7B,        // "{"
   CloseBracket: 0x5D,     // "]"
@@ -65,41 +72,53 @@ const MAX_SAFE_INTEGER_TEXT = Number.MAX_SAFE_INTEGER.toString();
 
 
 export class Nuan5JsonDeserializerRecord extends DeserializerRecord{
-  readonly de: Nuan5JsonDeserializer;
-  readonly index: number;
-  readonly remainingDepth: number;
-
-  constructor(de: Nuan5JsonDeserializer){
+  constructor(protected readonly restoreState: () => void){
     super();
-    this.de = de;
-    this.index = de.index;
-    this.remainingDepth = de.remainingDepth;
   }
 
   override restore(): void{
-    this.de.index = this.index;
-    this.de.remainingDepth = this.remainingDepth;
+    this.restoreState();
   }
 }
 
 export class Nuan5JsonDeserializer extends Deserializer{
   readonly input: string;
   protected readonly length: number;
-  index: number;
-  remainingDepth: number;
+  protected index: number;
+  protected remainingDepth: number;
   readonly autoBigint: boolean;
+  readonly allowInvalidTails: boolean;
 
-  constructor(input: string, remainingDepth: number = 128, autoBigint: boolean = false){
+  constructor(
+    input: string,
+    remainingDepth: number = 128,
+    autoBigint: boolean = false,
+    allowInvalidTails: boolean = true,
+  ){
     super();
     this.input = input;
     this.length = input.length;
     this.index = 0;
     this.remainingDepth = remainingDepth;
     this.autoBigint = autoBigint;
+    this.allowInvalidTails = allowInvalidTails;
   }
 
   override record(): Nuan5JsonDeserializerRecord{
-    return new Nuan5JsonDeserializerRecord(this);
+    const index = this.index;
+    const remainingDepth = this.remainingDepth;
+    return new Nuan5JsonDeserializerRecord(() => {
+      this.index = index;
+      this.remainingDepth = remainingDepth;
+    });
+  }
+
+  end(): Result<void, Error>{
+    const c = this.parseWhitespace();
+    if(c !== null && !this.allowInvalidTails){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.TrailingCharacters));
+    }
+    return ok(void 0);
   }
 
   // error
@@ -412,11 +431,11 @@ export class Nuan5JsonDeserializer extends Deserializer{
     const c = r1.data;
 
     if(c === CHAR.Num0){
-      const r2 = this.expectPeek();
-      if(!r2.ok) return err(r2.error);
-      const cc = r2.data;
+      const cc = this.peek();
 
-      if(cc < 128 && IS_DIGIT_CHAR[cc]) return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      if(cc !== null && cc < 128 && IS_DIGIT_CHAR[cc]){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
       return ok(BigInt(0));
     }
     if(c < 128 && IS_DIGIT_CHAR[c]){
@@ -435,28 +454,110 @@ export class Nuan5JsonDeserializer extends Deserializer{
 
   // parse string
   parseString(): Result<string, Error>{
+    let value = "";
     let start = this.index;
-    let end = start;
     for(;;){
-      const idx = this.input.indexOf('"', start);
-      if(idx === -1) return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingString));
-
-      if(idx === 0 || this.input.charCodeAt(idx - 1) !== CHAR.Backslash){
-        end = idx;
-        break;
+      const c = this.peek();
+      if(c === null){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingString));
       }
 
-      let bs = 0;
-      for(let j = idx - 1; j >= 0 && this.input.charCodeAt(j) === CHAR.Backslash; j--) bs++;
-      if((bs & 1) === 0){
-        end = idx;
-        break;
+      if(c === CHAR.Quote){
+        value += this.input.slice(start, this.index);
+        this.discard();
+        return ok(value);
       }
 
-      start = idx + 1;
+      if(c === CHAR.Backslash){
+        value += this.input.slice(start, this.index);
+        this.discard();
+
+        const r1 = this.parseEscape();
+        if(!r1.ok) return err(r1.error);
+        value += r1.data;
+        start = this.index;
+        continue;
+      }
+
+      if(c < CHAR.SPACE){
+        this.discard();
+        return err(this.error(Nuan5JsonSerdeErrorCode.ControlCharacterWhileParsingString));
+      }
+
+      this.discard();
     }
-    this.index = end + 1;
-    return ok(this.input.slice(start, end));
+  }
+
+  parseEscape(): Result<string, Error>{
+    const c = this.next();
+    if(c === null){
+      return err(this.error(Nuan5JsonSerdeErrorCode.EofWhileParsingString));
+    }
+
+    switch(c){
+      case CHAR.Quote: return ok('"');
+      case CHAR.Backslash: return ok("\\");
+      case CHAR.Solidus: return ok("/");
+      case CHAR.b: return ok("\b");
+      case CHAR.f: return ok("\f");
+      case CHAR.n: return ok("\n");
+      case CHAR.r: return ok("\r");
+      case CHAR.t: return ok("\t");
+      case CHAR.u: return this.parseUnicodeEscape();
+      default: return err(this.error(Nuan5JsonSerdeErrorCode.InvalidEscape));
+    }
+  }
+
+  parseUnicodeEscape(): Result<string, Error>{
+    const r1 = this.parseHexEscape();
+    if(!r1.ok) return err(r1.error);
+    const code = r1.data;
+
+    if(code >= 0xDC00 && code <= 0xDFFF){
+      return err(this.error(Nuan5JsonSerdeErrorCode.LoneLeadingSurrogateInHexEscape));
+    }
+    if(code < 0xD800 || code > 0xDBFF){
+      return ok(String.fromCharCode(code));
+    }
+
+    if(this.next() !== CHAR.Backslash || this.next() !== CHAR.u){
+      return err(this.error(Nuan5JsonSerdeErrorCode.UnexpectedEndOfHexEscape));
+    }
+
+    const r2 = this.parseHexEscape();
+    if(!r2.ok) return err(r2.error);
+    const low = r2.data;
+    if(low < 0xDC00 || low > 0xDFFF){
+      return err(this.error(Nuan5JsonSerdeErrorCode.LoneLeadingSurrogateInHexEscape));
+    }
+
+    return ok(String.fromCodePoint(
+      0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00),
+    ));
+  }
+
+  parseHexEscape(): Result<number, Error>{
+    if(this.index + 4 > this.length){
+      this.index = this.length;
+      return err(this.error(Nuan5JsonSerdeErrorCode.EofWhileParsingString));
+    }
+
+    let value = 0;
+    for(let i = 0; i < 4; i++){
+      const c = this.next()!;
+      let digit: number;
+      if(c >= CHAR.Num0 && c <= CHAR.Num9){
+        digit = c - CHAR.Num0;
+      }else if(c >= CHAR.A && c <= CHAR.F){
+        digit = c - CHAR.A + 10;
+      }else if(c >= CHAR.a && c <= CHAR.f){
+        digit = c - CHAR.a + 10;
+      }else{
+        return err(this.error(Nuan5JsonSerdeErrorCode.InvalidEscape));
+      }
+      value = value * 16 + digit;
+    }
+    return ok(value);
   }
 
   // parse table
@@ -531,17 +632,23 @@ export class Nuan5JsonDeserializer extends Deserializer{
     if(c === null) return err(this.peekError(Nuan5JsonSerdeErrorCode.ExpectedSomeValue));
     if(c === CHAR.n){
       this.discard();
-      this.parseIdent("ull");
+      const r1 = this.parseIdent("ull");
+      if(!r1.ok) return err(r1.error);
+
       return visitor.visitNone();
     }
     if(c === CHAR.t){
       this.discard();
-      this.parseIdent("rue");
+      const r1 = this.parseIdent("rue");
+      if(!r1.ok) return err(r1.error);
+
       return visitor.visitBool(true);
     }
     if(c === CHAR.f){
       this.discard();
-      this.parseIdent("alse");
+      const r1 = this.parseIdent("alse");
+      if(!r1.ok) return err(r1.error);
+
       return visitor.visitBool(false);
     }
     if(c === CHAR.Hypen){
@@ -614,12 +721,16 @@ export class Nuan5JsonDeserializer extends Deserializer{
 
     if(c === CHAR.t){
       this.discard();
-      this.parseIdent("rue");
+      const r2 = this.parseIdent("rue");
+      if(!r2.ok) return err(r2.error);
+
       return visitor.visitBool(true);
     }
     if(c === CHAR.f){
       this.discard();
-      this.parseIdent("alse");
+      const r2 = this.parseIdent("alse");
+      if(!r2.ok) return err(r2.error);
+
       return visitor.visitBool(false);
     }
     return err(this.peekInvalidType(Nuan5JsonSerdeType.Boolean));
@@ -685,7 +796,9 @@ export class Nuan5JsonDeserializer extends Deserializer{
 
     if(c === CHAR.n){
       this.discard();
-      this.parseIdent("ull");
+      const r2 = this.parseIdent("ull");
+      if(!r2.ok) return err(r2.error);
+
       return visitor.visitNone();
     }
     return visitor.visitSome(this);
@@ -744,6 +857,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     const c = r1.data;
 
     if(c === CHAR.OpenBracket){
+      this.discard();
       const r2 = this.expectParseWhitespace();
       if(!r2.ok) return err(r2.error);
       const cc = r2.data;
@@ -787,10 +901,11 @@ export class Nuan5JsonDeserializer extends Deserializer{
   }
 
   /* @inline */
-  checkRecursion<T>(fn: () => T): T{
+  checkRecursion<T>(fn: () => Result<T, Error>): Result<T, Error>{
     this.remainingDepth -= 1;
-    if(this.remainingDepth === 0){
-      throw this.peekError(Nuan5JsonSerdeErrorCode.RecursionLimitExceeded);
+    if(this.remainingDepth <= 0){
+      this.remainingDepth += 1;
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.RecursionLimitExceeded));
     }
     const ret = fn();
     this.remainingDepth += 1;
@@ -824,11 +939,15 @@ export class MapKeyDeserializer extends Deserializer{
     const c = r1.data;
 
     if(c === CHAR.t){
-      this.de.parseIdent("rue\"");
+      const r2 = this.de.parseIdent("rue\"");
+      if(!r2.ok) return err(r2.error);
+
       return visitor.visitBool(true);
     }
     if(c === CHAR.f){
-      this.de.parseIdent("alse\"");
+      const r2 = this.de.parseIdent("alse\"");
+      if(!r2.ok) return err(r2.error);
+
       return visitor.visitBool(false);
     }
     return err(this.de.peekInvalidType(Nuan5JsonSerdeType.Boolean));
@@ -836,7 +955,7 @@ export class MapKeyDeserializer extends Deserializer{
   override deserializeNumber<T>(visitor: Visitor<T>): Result<T, Error>{
     this.de.discard();
     const c = this.de.peek();
-    if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]){
+    if(c === null || c >= 128 || (c !== CHAR.Hypen && !IS_DIGIT_CHAR[c])){
       return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedNumericKey));
     }
     
@@ -851,7 +970,7 @@ export class MapKeyDeserializer extends Deserializer{
   override deserializeBigint<T>(visitor: Visitor<T>): Result<T, Error>{
     this.de.discard();
     const c = this.de.peek();
-    if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]){
+    if(c === null || c >= 128 || (c !== CHAR.Hypen && !IS_DIGIT_CHAR[c])){
       return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedNumericKey));
     }
     
@@ -934,23 +1053,78 @@ export class Nuan5JsonMapAccess extends MapAccess{
     this.kind = kind;
   }
 
+  skipArrayNullElement(): Result<void, Error>{
+    if(this.kind !== TableKind.Array) return ok(void 0);
+
+    for(;;){
+      const c = this.de.parseWhitespace();
+      if(c !== CHAR.n) return ok(void 0);
+
+      this.de.discard();
+      const r1 = this.de.parseIdent("ull");
+      if(!r1.ok) return err(r1.error);
+
+      const next = this.de.parseWhitespace();
+      if(next === null){
+        return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
+      }
+      if(next === CHAR.CloseBracket) return ok(void 0);
+      if(next !== CHAR.Comma){
+        return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedArrayCommaOrEnd));
+      }
+
+      this.de.discard();
+      this.index += 1;
+
+      const element = this.de.parseWhitespace();
+      if(element === null){
+        return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingValue));
+      }
+      if(element === CHAR.CloseBracket){
+        return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
+      }
+    }
+  }
+
   override nextKey<K>(deserializeKey: Deserialize<K>): Result<K | undefined, Error>{
     const c = this.de.parseWhitespace();
     if(c === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingObject));
     if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return ok(undefined);
     if(this.first){
       this.first = false;
-      return deserializeKey(this.de);
+      switch(this.kind){
+        case TableKind.Array: {
+          this.index++;
+          const skipped = this.skipArrayNullElement();
+          if(!skipped.ok) return err(skipped.error);
+
+          const next = this.de.parseWhitespace();
+          if(next === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
+          if(next === CHAR.CloseBracket) return ok(undefined);
+          return deserializeKey(new NumberDeserializer(this.index));
+        }
+        case TableKind.Object:
+          return deserializeKey(new MapKeyDeserializer(this.de));
+        case TableKind.NumericMap:
+          return deserializeKey(this.de);
+      }
     }
     if(c === CHAR.Comma){
       this.de.discard();
       const cc = this.de.parseWhitespace();
       if(cc === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingValue));
       switch(this.kind){
-        case TableKind.Array:
+        case TableKind.Array: {
           if(cc === CHAR.CloseBracket) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
           this.index++;
+          const skipped = this.skipArrayNullElement();
+          if(!skipped.ok) return err(skipped.error);
+
+          const next = this.de.parseWhitespace();
+          if(next === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
+          if(next === CHAR.CloseBracket) return ok(undefined);
           return deserializeKey(new NumberDeserializer(this.index));
+        }
         case TableKind.Object:
           if(cc === CHAR.Quote) return deserializeKey(new MapKeyDeserializer(this.de));
           if(cc === CHAR.CloseBrace) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
@@ -967,12 +1141,18 @@ export class Nuan5JsonMapAccess extends MapAccess{
     switch(this.kind){
       case TableKind.Array:
         return deserializeValue(this.de);
-      case TableKind.Object:
-        this.de.parseObjectColon();
+      case TableKind.Object: {
+        const r1 = this.de.parseObjectColon();
+        if(!r1.ok) return err(r1.error);
+
         return deserializeValue(this.de);
-      case TableKind.NumericMap:
-        this.de.parseNumericMapColon();
+      }
+      case TableKind.NumericMap: {
+        const r1 = this.de.parseNumericMapColon();
+        if(!r1.ok) return err(r1.error);
+
         return deserializeValue(this.de);
+      }
     }
   }
 }

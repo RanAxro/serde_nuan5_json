@@ -4,9 +4,17 @@ import { ANY_VISITOR } from "./core/de/impl";
 import type { Schema } from "./core/schema/schema";
 import { err, ok, unwarp, type Result } from "./core/error";
 
+
 export namespace Nuan5Json{
   export const COMPACTFORMATTER = new CompactFormatter();
 
+  /**
+   * @param {boolean} [pretty=false] Serialize as pretty JSON
+   * @param {string} [indent="  "] If the used indentation is serialized as pretty JSON
+   * @param {NumericMapFeature} [numericMapFeature=NumericMapFeature.OnlySparseArray] 
+   * @param {number} [sparseThreshold=10] When the maximum key value of NumericMap is less than or equal to sparseThreshold,
+   *  it will be serialized as an array.
+   */
   export interface SerializeOptions{
     pretty?: boolean;
     indent?: string;
@@ -48,15 +56,27 @@ export namespace Nuan5Json{
    * @param {number} [remainingDepth=128] The maximum allowed nesting depth
    * @param {boolean} [autoBigint=false] When using deserializeAny, integer numbers that are
    *  less than `Number.MIN_SAFE_INTEGER` or greater than `Number.MAX_SAFE_INTEGER` will be automatically converted to `bigint`.
+   * @param {boolean} [allowInvalidTails=true] Allow non-whitespace characters after the value
    */
   export interface DeserializeOptions{
     remainingDepth?: number;
     autoBigint?: boolean;
+    allowInvalidTails?: boolean;
   }
 
   export function tryDeserializeAny(value: string, options: DeserializeOptions = {}): Result<unknown, Error>{
-    const de = new Nuan5JsonDeserializer(value, options.remainingDepth, options.autoBigint);
-    return de.deserializeAny(ANY_VISITOR);
+    const de = new Nuan5JsonDeserializer(
+      value,
+      options.remainingDepth,
+      options.autoBigint,
+      options.allowInvalidTails,
+    );
+    const valueResult = de.deserializeAny(ANY_VISITOR);
+    if(!valueResult.ok) return valueResult;
+
+    const endResult = de.end();
+    if(!endResult.ok) return endResult;
+    return valueResult;
   }
 
   export function deserializeAny(value: string, options: DeserializeOptions = {}): unknown{
@@ -64,8 +84,18 @@ export namespace Nuan5Json{
   }
 
   export function tryDeserialize<T>(value: string, schema: Schema<T>, options: DeserializeOptions = {}): Result<T, Error>{
-    const de = new Nuan5JsonDeserializer(value, options.remainingDepth, options.autoBigint);
-    return schema._deserialize(de);
+    const de = new Nuan5JsonDeserializer(
+      value,
+      options.remainingDepth,
+      options.autoBigint,
+      options.allowInvalidTails,
+    );
+    const valueResult = schema._deserialize(de);
+    if(!valueResult.ok) return valueResult;
+
+    const endResult = de.end();
+    if(!endResult.ok) return endResult;
+    return valueResult;
   }
 
   export function deserialize<T>(value: string, schema: Schema<T>, options: DeserializeOptions = {}): T{
