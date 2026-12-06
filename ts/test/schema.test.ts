@@ -5,9 +5,11 @@ import {
   date,
   enumOf,
   enumeration,
+  looseObject,
   number,
   object,
   record,
+  strictObject,
   string,
   tuple,
   union,
@@ -232,5 +234,129 @@ describe("object schema", () => {
       optional: undefined,
       defaulted: 42,
     });
+  });
+
+  it("creates new schemas for renames, aliases, and strict unknown field checks", () => {
+    const source = object({
+      id: number(),
+      name: string(),
+    });
+    const renames = { name: "nickname" };
+    const aliases = ["ID"];
+    const renamed = source.rename(renames);
+    const aliased = renamed.alias({ id: aliases });
+    const strict = aliased.denyUnknownFields();
+
+    renames.name = "displayName";
+    aliases[0] = "identifier";
+
+    expect(renamed).not.toBe(source);
+    expect(aliased).not.toBe(renamed);
+    expect(strict).not.toBe(aliased);
+    expect(Object.isFrozen(source)).toBe(true);
+
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran" }, source)).toBe(
+      '{"id":1,"name":"Ran"}',
+    );
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran" }, strict)).toBe(
+      '{"id":1,"nickname":"Ran"}',
+    );
+    expect(Nuan5Json.deserialize('{"ID":1,"nickname":"Ran"}', strict)).toEqual({
+      id: 1,
+      name: "Ran",
+    });
+
+    expect(
+      Nuan5Json.tryDeserialize('{"ID":1,"nickname":"Ran","extra":true}', strict).ok,
+    ).toBe(false);
+    expect(Nuan5Json.tryDeserialize('{"ID":1,"name":"Ran"}', source).ok).toBe(false);
+  });
+});
+
+describe("object unknown field strategies", () => {
+  const shape = {
+    id: number(),
+    name: string(),
+  };
+
+  it("ignores and consumes unknown fields", () => {
+    const schema = object(shape);
+
+    expect(
+      Nuan5Json.deserialize('{"id":1,"name":"Ran","extra":true}', schema),
+    ).toEqual({
+      id: 1,
+      name: "Ran",
+    });
+    expect(
+      Nuan5Json.serialize({ id: 1, name: "Ran", extra: true } as never, schema),
+    ).toBe('{"id":1,"name":"Ran"}');
+  });
+
+  it("preserves unknown fields with a loose object schema", () => {
+    const schema = looseObject(shape);
+
+    expect(
+      Nuan5Json.deserialize('{"id":1,"name":"Ran","extra":true}', schema),
+    ).toEqual({
+      id: 1,
+      name: "Ran",
+      extra: true,
+    });
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran", extra: true }, schema)).toBe(
+      '{"id":1,"name":"Ran","extra":true}',
+    );
+
+    const value = Nuan5Json.deserialize(
+      '{"id":1,"name":"Ran","__proto__":true}',
+      schema,
+    );
+    expect(Object.hasOwn(value, "__proto__")).toBe(true);
+    expect(value["__proto__"]).toBe(true);
+    expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+  });
+
+  it("rejects unknown fields with a strict object schema", () => {
+    const schema = strictObject(shape);
+    const result = Nuan5Json.tryDeserialize(
+      '{"id":1,"name":"Ran","extra":true}',
+      schema,
+    );
+
+    expect(result.ok).toBe(false);
+    if(!result.ok){
+      expect(result.error).toMatchObject({ code: SerdeErrorCode.UnexpectedField });
+    }
+    expect(() => Nuan5Json.serialize(
+      { id: 1, name: "Ran", extra: true } as never,
+      schema,
+    )).toThrow(SerdeError);
+  });
+
+  it("supports immutable rename and alias chains on each object schema", () => {
+    const looseSchema = looseObject(shape)
+      .rename({ name: "nickname" })
+      .alias({ id: ["ID"] });
+    const strictSchema = strictObject(shape)
+      .rename({ name: "nickname" })
+      .alias({ id: ["ID"] });
+
+    expect(
+      Nuan5Json.deserialize('{"ID":1,"nickname":"Ran","extra":true}', looseSchema),
+    ).toEqual({
+      id: 1,
+      name: "Ran",
+      extra: true,
+    });
+    expect(Nuan5Json.deserialize('{"ID":1,"nickname":"Ran"}', strictSchema)).toEqual({
+      id: 1,
+      name: "Ran",
+    });
+    expect(
+      Nuan5Json.tryDeserialize(
+        '{"ID":1,"nickname":"Ran","extra":true}',
+        strictSchema,
+      ).ok,
+    ).toBe(false);
   });
 });

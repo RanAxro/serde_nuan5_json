@@ -1,7 +1,7 @@
 import type { Schema, Infer, Serde, Primitive } from "./schema";
 import { SerdeError, SerdeErrorCode, type Result, err, ok, map as mapResult } from "../error";
 import type { Serializer, Serialize } from "../ser/ser";
-import { SERIALIZE_STRING, SERIALIZE_DATE, SERIALIZE_REGEXP } from "../ser/impl";
+import { SERIALIZE_ANY, SERIALIZE_STRING, SERIALIZE_DATE, SERIALIZE_REGEXP } from "../ser/impl";
 import { Visitor, type Deserializer, type Deserialize, type MapAccess, type SeqAccess } from "../de/de";
 import {
   OptionVisitor,
@@ -11,13 +11,14 @@ import {
   BIGINT_VISITOR,
   STRING_VISITOR,
   NONE_VISITOR,
+  DESERIALIZE_ANY,
   DESERIALIZE_STRING,
   DESERIALIZE_DATE,
   DESERIALIZE_REGEXP,
 } from "../de/impl";
 
 
-class AnySchema implements Schema<any>{
+export class AnySchema implements Schema<any>{
   _inferType!: any;
 
   _inspect(): boolean{
@@ -45,7 +46,7 @@ class AnySchema implements Schema<any>{
   }
 }
 
-class UnknownSchema implements Schema<unknown>{
+export class UnknownSchema implements Schema<unknown>{
   _inferType!: unknown;
 
   _inspect(): boolean{
@@ -73,7 +74,7 @@ class UnknownSchema implements Schema<unknown>{
   }
 }
 
-class BoolSchema implements Schema<boolean>{
+export class BoolSchema implements Schema<boolean>{
   _inferType!: boolean;
 
   _inspect(value: unknown): boolean{
@@ -117,7 +118,7 @@ class BoolSchema implements Schema<boolean>{
   }
 }
 
-class NumberSchema implements Schema<number>{
+export class NumberSchema implements Schema<number>{
   _inferType!: number;
 
   _inspect(value: unknown): boolean{
@@ -161,7 +162,7 @@ class NumberSchema implements Schema<number>{
   }
 }
 
-class BigintSchema implements Schema<bigint>{
+export class BigintSchema implements Schema<bigint>{
   _inferType!: bigint;
 
   _inspect(value: unknown): boolean{
@@ -205,7 +206,7 @@ class BigintSchema implements Schema<bigint>{
   }
 }
 
-class StringSchema implements Schema<string>{
+export class StringSchema implements Schema<string>{
   _inferType!: string;
 
   _inspect(value: unknown): boolean{
@@ -249,7 +250,7 @@ class StringSchema implements Schema<string>{
   }
 }
 
-class DateSchema implements Schema<Date>{
+export class DateSchema implements Schema<Date>{
   _inferType!: Date;
 
   _inspect(value: unknown): boolean{
@@ -293,7 +294,7 @@ class DateSchema implements Schema<Date>{
   }
 }
 
-class RegExpSchema implements Schema<RegExp>{
+export class RegExpSchema implements Schema<RegExp>{
   _inferType!: RegExp;
 
   _inspect(value: unknown): boolean{
@@ -337,7 +338,7 @@ class RegExpSchema implements Schema<RegExp>{
   }
 }
 
-class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
+export class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
   _inferType!: Infer<T>[];
 
   constructor(private item: T){}
@@ -383,7 +384,7 @@ class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
 
     return deserializer.deserializeSeq(new ArrayVisitor(this.item));
   }
-  
+
   _miss(): Infer<T>[] | undefined{
     return undefined;
   }
@@ -413,9 +414,7 @@ class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
   }
 }
 
-export class TupleSchema<const T extends readonly Schema[]> implements Schema<{
-  -readonly [K in keyof T]: Infer<T[K]>
-}>{
+export class TupleSchema<const T extends readonly Schema[]> implements Schema<{ -readonly [K in keyof T]: Infer<T[K]> }>{
   _inferType!: { -readonly [K in keyof T]: Infer<T[K]> };
 
   constructor(public readonly items: T){}
@@ -531,15 +530,37 @@ export class TupleSchema<const T extends readonly Schema[]> implements Schema<{
   }
 }
 
-class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in keyof T]: Infer<T[K]> }>{
-  _inferType!: { [K in keyof T]: Infer<T[K]> };
-  protected fieldRename: { [K in keyof T]?: string } = {};
-  protected fieldAlias: { [K in keyof T]?: Set<string> } = {};
+type ObjectValue<T extends Record<string, Schema>> = { [K in keyof T]: Infer<T[K]> };
+type LooseObjectValue<T extends Record<string, Schema>> = ObjectValue<T> & Record<string, unknown>;
+
+export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> implements Schema<V>{
+  _inferType!: V;
+  public readonly shape: T;
+  private readonly fieldRename: { readonly [K in keyof T]?: string };
+  private readonly fieldAlias: { readonly [K in keyof T]?: readonly string[] };
   // Deserialization accepts the names and their corresponding field names
-  protected keyTable: Record<string, string> = {};
-  protected isDenyUnknownFields: boolean = false;
-  
-  constructor(public shape: T){}
+  private readonly keyTable: Readonly<Record<string, string>>;
+
+  constructor(
+    shape: T,
+    fieldRename: { readonly [K in keyof T]?: string } = {},
+    fieldAlias: { readonly [K in keyof T]?: readonly string[] } = {},
+  ){
+    this.shape = Object.freeze({ ...shape }) as T;
+    this.fieldRename = Object.freeze({ ...fieldRename });
+
+    const aliases: { [K in keyof T]?: readonly string[] } = {};
+    for(const key of Object.keys(fieldAlias) as (keyof T)[]){
+      const value = fieldAlias[key];
+      if(value !== undefined){
+        aliases[key] = Object.freeze([...value]);
+      }
+    }
+    this.fieldAlias = Object.freeze(aliases);
+
+    this.keyTable = generateObjectKeyTable(this.shape, this.fieldRename, this.fieldAlias);
+    Object.freeze(this);
+  }
 
   _inspect(value: unknown): boolean{
     if(value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -548,39 +569,68 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
     const keys = Object.keys(this.shape);
     for(let i = 0; i < keys.length; i++){
       const key = keys[i]!;
-      if(!this.shape[key]!._inspect(record[key])) return false;
+      const valueSchema = this.getValueSchema(key);
+      if(valueSchema === undefined || !valueSchema._inspect(record[key])) return false;
     }
-    return true;
+    return this.inspectUnknownFields(value);
   }
 
-  _serialize(serializer: Serializer, value: { [K in keyof T]: Infer<T[K]> }): Result<void, Error>{
+  _serialize(serializer: Serializer, value: V): Result<void, Error>{
+    const unknownKeys = this.unknownSerializationKeys(value);
+    if(!unknownKeys.ok) return err(unknownKeys.error);
+
     const keys = Object.keys(this.shape) as (keyof T)[];
-    const r1 = serializer.serializeMap(keys.length);
+    const r1 = serializer.serializeMap(keys.length + unknownKeys.data.length);
     if(!r1.ok) return err(r1.error);
     const serializeMap = r1.data;
 
     for(let i = 0; i < keys.length; i++){
-      if(!serializeMap.inspect(keys[i], value[keys[i]!])) break;
+      const key = keys[i]!;
+      if(!serializeMap.inspect(
+        this.fieldRename[key] ?? key,
+        (value as Record<string, unknown>)[String(key)],
+      )) break;
     }
+    for(const key of unknownKeys.data){
+      if(!serializeMap.inspect(key, (value as Record<string, unknown>)[key])) break;
+    }
+
     for(let i = 0; i < keys.length; i++){
       const key = keys[i]!;
-      const valueSchema = this.shape[key];
+      const valueSchema = this.getValueSchema(String(key));
       if(valueSchema === undefined) continue;
       const r2 = serializeMap.serializeEntry(
         String(this.fieldRename[key] ?? key), SERIALIZE_STRING,
-        value[key], valueSchema._serialize,
+        (value as Record<string, unknown>)[String(key)],
+        (ser, element) => valueSchema._serialize(ser, element as Infer<typeof valueSchema>),
+      );
+      if(!r2.ok) return err(r2.error);
+    }
+    for(const key of unknownKeys.data){
+      const r2 = serializeMap.serializeEntry(
+        key, SERIALIZE_STRING,
+        (value as Record<string, unknown>)[key], SERIALIZE_ANY,
       );
       if(!r2.ok) return err(r2.error);
     }
     return serializeMap.end();
   }
-  
-  _deserialize(deserializer: Deserializer): Result<{ [K in keyof T]: Infer<T[K]> }, Error>{
-    class ObjectVisitor extends Visitor<{ [K in keyof T]: Infer<T[K]> }>{
-      constructor(public shape: T, public keyTable: Record<string, string>, public isDenyUnknownFields: boolean){
+
+  _deserialize(deserializer: Deserializer): Result<V, Error>{
+    class ObjectVisitor extends Visitor<V>{
+      constructor(
+        private shape: T,
+        private keyTable: Readonly<Record<string, string>>,
+        private deserializeUnknownField: (
+          map: MapAccess,
+          object: Record<string, unknown>,
+          rawKey: string,
+        ) => Result<void, Error>,
+      ){
         super();
       }
-      override visitMap(map: MapAccess): Result<{ [K in keyof T]: Infer<T[K]> }, Error>{
+
+      override visitMap(map: MapAccess): Result<V, Error>{
         const object: Record<string, unknown> = {};
         for(;;){
           const r1 = map.nextKey(DESERIALIZE_STRING);
@@ -589,29 +639,30 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
 
           if(rawKey === undefined) break;
           const key = this.keyTable[rawKey] ?? rawKey;
-          const valueSchema = this.shape[key];
+          const valueSchema = Object.hasOwn(this.shape, key)
+            ? this.shape[key]
+            : undefined;
           if(valueSchema === undefined){
-            if(this.isDenyUnknownFields){
-              return err(SerdeError.code(
-                SerdeErrorCode.UnexpectedField,
-                "Unexpected Field: " + key,
-              ));
-            }
+            const r2 = this.deserializeUnknownField(map, object, rawKey);
+            if(!r2.ok) return err(r2.error);
             continue;
           }
           const r2 = map.nextValue(valueSchema._deserialize);
           if(!r2.ok) return err(r2.error);
           const value = r2.data;
 
-          object[key] = value;
+          setObjectProperty(object, key, value);
         }
 
         const keys = Object.keys(this.shape);
         for(let i = 0; i < keys.length; i++){
           const key = keys[i]!;
-          const valueSchema = this.shape[key]!;
+          const valueSchema = Object.hasOwn(this.shape, key)
+            ? this.shape[key]
+            : undefined;
+          if(valueSchema === undefined) continue;
           if(!Object.hasOwn(object, key)){
-            object[key] = valueSchema._miss();
+            setObjectProperty(object, key, valueSchema._miss());
           }
           if(!valueSchema._inspect(object[key])){
             return err(SerdeError.code(
@@ -621,62 +672,39 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
           }
         }
 
-        return ok(object as { [K in keyof T]: Infer<T[K]> });
+        return ok(object as V);
       }
     }
 
-    return deserializer.deserializeMap(new ObjectVisitor(this.shape, this.keyTable, this.isDenyUnknownFields));
+    return deserializer.deserializeMap(new ObjectVisitor(
+      this.shape,
+      this.keyTable,
+      (map, object, rawKey) => this.deserializeUnknownField(map, object, rawKey),
+    ));
   }
 
   /**
    * The renamed field names will be used during serialization and deserialization processes.
    */
-  rename(value: { [K in keyof T]?: string }): ObjectSchema<T>{
-    this.fieldRename = value;
-    this.generateKeyTable();
-    return this;
+  rename(value: { [K in keyof T]?: string }): this{
+    return this.create(value, this.fieldAlias);
   }
 
   /**
    * Additional field names accepted during deserialization.
    */
-  alias(value: { [K in keyof T]?: string[] }): ObjectSchema<T>{
-    const fieldAlias: Record<string, Set<string>> = {};
-    const keys = Object.keys(value);
-    for(const key in keys){
-      fieldAlias[key] = new Set(value[key]!);
-    }
-    this.fieldAlias = fieldAlias;
-    this.generateKeyTable();
-    return this;
-  }
-  
-  /**
-   * @param deny When this value is true, an error will be thrown when encountering unknown fields during deserialization.
-   */
-  denyUnknownFields(deny: boolean = true): ObjectSchema<T>{
-    this.isDenyUnknownFields = deny;
-    return this;
+  alias(value: { [K in keyof T]?: readonly string[] }): this{
+    return this.create(this.fieldRename, value);
   }
 
-  protected generateKeyTable(): void{
-    const keyTable: Record<string, string> = {};
-    const keys = Object.keys(this.shape);
-    for(const key in keys){
-      const alias = this.fieldAlias[key];
-      const rename = this.fieldRename[key];
-      if(alias !== undefined){
-        for(const singleAlias of alias){
-          keyTable[singleAlias] = key;
-        }
-      }
-      if(rename !== undefined){
-        keyTable[rename] = key;
-      }
-    }
+  /**
+   * Converts this object schema to a strict object schema.
+   */
+  denyUnknownFields(): StrictObjectSchema<T>{
+    return new StrictObjectSchema(this.shape, this.fieldRename, this.fieldAlias);
   }
-  
-  _miss(): { [K in keyof T]: Infer<T[K]> } | undefined{
+
+  _miss(): V | undefined{
     return undefined;
   }
 
@@ -688,20 +716,134 @@ class ObjectSchema<T extends Record<string, Schema>> implements Schema<{ [K in k
     return new NullableSchema(this);
   }
 
-  default(value: { [K in keyof T]: Infer<T[K]> }){
+  default(value: V){
     return new DefaultSchema(this, value);
   }
 
-  invalid(value: { [K in keyof T]: Infer<T[K]> }){
+  invalid(value: V){
     return new InvalidSchema(this, value);
   }
 
-  error(value: { [K in keyof T]: Infer<T[K]> }){
+  error(value: V){
     return new ErrorSchema(this, value);
   }
 
-  serdeWith(serde: Serde<{ [K in keyof T]: Infer<T[K]> }>){
+  serdeWith(serde: Serde<V>){
     return new SerdeSchema(this, serde.ser, serde.de);
+  }
+
+  protected getValueSchema(key: string): Schema | undefined{
+    return Object.hasOwn(this.shape, key) ? this.shape[key] : undefined;
+  }
+
+  protected unknownValueKeys(value: unknown): string[]{
+    if(value === null || typeof value !== "object" || Array.isArray(value)) return [];
+    return Object.keys(value).filter(key => !Object.hasOwn(this.shape, key));
+  }
+
+  protected abstract create(
+    fieldRename: { readonly [K in keyof T]?: string },
+    fieldAlias: { readonly [K in keyof T]?: readonly string[] },
+  ): this;
+
+  protected abstract inspectUnknownFields(value: unknown): boolean;
+
+  protected abstract unknownSerializationKeys(value: V): Result<readonly string[], Error>;
+
+  protected abstract deserializeUnknownField(
+    map: MapAccess,
+    object: Record<string, unknown>,
+    rawKey: string,
+  ): Result<void, Error>;
+}
+
+export class ObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, ObjectValue<T>>{
+  protected override create(
+    fieldRename: { readonly [K in keyof T]?: string },
+    fieldAlias: { readonly [K in keyof T]?: readonly string[] },
+  ): this{
+    return new ObjectSchema(this.shape, fieldRename, fieldAlias) as this;
+  }
+
+  protected override inspectUnknownFields(): boolean{
+    return true;
+  }
+
+  protected override unknownSerializationKeys(): Result<readonly string[], Error>{
+    return ok([]);
+  }
+
+  protected override deserializeUnknownField(map: MapAccess): Result<void, Error>{
+    const result = map.nextValue(DESERIALIZE_ANY);
+    return result.ok ? ok(void 0) : err(result.error);
+  }
+}
+
+export class LooseObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, LooseObjectValue<T>>{
+  protected override create(
+    fieldRename: { readonly [K in keyof T]?: string },
+    fieldAlias: { readonly [K in keyof T]?: readonly string[] },
+  ): this{
+    return new LooseObjectSchema(this.shape, fieldRename, fieldAlias) as this;
+  }
+
+  protected override inspectUnknownFields(): boolean{
+    return true;
+  }
+
+  protected override unknownSerializationKeys(value: LooseObjectValue<T>): Result<readonly string[], Error>{
+    return ok(this.unknownValueKeys(value));
+  }
+
+  protected override deserializeUnknownField(
+    map: MapAccess,
+    object: Record<string, unknown>,
+    rawKey: string,
+  ): Result<void, Error>{
+    const result = map.nextValue(DESERIALIZE_ANY);
+    if(!result.ok) return err(result.error);
+
+    setObjectProperty(object, rawKey, result.data);
+    return ok(void 0);
+  }
+}
+
+export class StrictObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, ObjectValue<T>>{
+  override _inspect(value: unknown): boolean{
+    return super._inspect(value) && this.unknownValueKeys(value).length === 0;
+  }
+
+  protected override create(
+    fieldRename: { readonly [K in keyof T]?: string },
+    fieldAlias: { readonly [K in keyof T]?: readonly string[] },
+  ): this{
+    return new StrictObjectSchema(this.shape, fieldRename, fieldAlias) as this;
+  }
+
+  protected override inspectUnknownFields(): boolean{
+    return true;
+  }
+
+  protected override unknownSerializationKeys(value: ObjectValue<T>): Result<readonly string[], Error>{
+    const key = this.unknownValueKeys(value)[0];
+    if(key !== undefined){
+      return err(SerdeError.code(
+        SerdeErrorCode.UnexpectedField,
+        "Unexpected Field: " + key,
+      ));
+    }
+    return ok([]);
+  }
+
+  protected override deserializeUnknownField(
+    _map: MapAccess,
+    _object: Record<string, unknown>,
+    rawKey: string,
+  ): Result<void, Error>{
+    return err(SerdeError.code(
+      SerdeErrorCode.UnexpectedField,
+      "Unexpected Field: " + rawKey,
+    ));
   }
 }
 
@@ -801,7 +943,7 @@ export class RecordSchema<V extends Schema> implements Schema<Record<string, Inf
   }
 }
 
-class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
+export class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
   _inferType!: Set<Infer<T>>;
 
   constructor(private item: T){}
@@ -851,7 +993,7 @@ class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
 
     return deserializer.deserializeSeq(new SetVisitor(this.item));
   }
-  
+
   _miss(): Set<Infer<T>> | undefined{
     return undefined;
   }
@@ -881,7 +1023,7 @@ class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
   }
 }
 
-class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<K>, Infer<V>>>{
+export class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<K>, Infer<V>>>{
   _inferType!: Map<Infer<K>, Infer<V>>;
 
   constructor(private key: K, private value: V){}
@@ -938,7 +1080,7 @@ class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<
 
     return deserializer.deserializeMap(new MapVisitor(this.key, this.value));
   }
-  
+
   _miss(): Map<Infer<K>, Infer<V>> | undefined{
     return undefined;
   }
@@ -968,7 +1110,7 @@ class MapSchema<K extends Schema, V extends Schema> implements Schema<Map<Infer<
   }
 }
 
-class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[number]>>{
+export class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[number]>>{
   _inferType!: Infer<T[number]>;
 
   constructor(private variants: T){}
@@ -1036,7 +1178,7 @@ class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[number]
 }
 
 
-class NullSchema implements Schema<null>{
+export class NullSchema implements Schema<null>{
   _inferType!: null;
 
   _inspect(value: unknown): boolean{
@@ -1076,7 +1218,7 @@ class NullSchema implements Schema<null>{
   }
 }
 
-class UndefinedSchema implements Schema<undefined>{
+export class UndefinedSchema implements Schema<undefined>{
   _inferType!: undefined;
 
   _inspect(value: unknown): boolean{
@@ -1112,7 +1254,7 @@ class UndefinedSchema implements Schema<undefined>{
   }
 }
 
-class BoolLiteralSchema<T extends boolean> implements Schema<T>{
+export class BoolLiteralSchema<T extends boolean> implements Schema<T>{
   _inferType!: T;
 
   constructor(public readonly value: T){}
@@ -1159,7 +1301,7 @@ class BoolLiteralSchema<T extends boolean> implements Schema<T>{
   }
 }
 
-class NumberLiteralSchema<T extends number> implements Schema<T>{
+export class NumberLiteralSchema<T extends number> implements Schema<T>{
   _inferType!: T;
 
   constructor(public readonly value: T){}
@@ -1206,7 +1348,7 @@ class NumberLiteralSchema<T extends number> implements Schema<T>{
   }
 }
 
-class StringLiteralSchema<T extends string> implements Schema<T>{
+export class StringLiteralSchema<T extends string> implements Schema<T>{
   _inferType!: T;
 
   constructor(public readonly value: T){}
@@ -1260,7 +1402,7 @@ export type NativeEnumObject = Record<string, string | number>;
  *
  * Numeric enum reverse mappings are ignored, so only declared enum values are considered valid.
  */
-class NativeEnumSchema<const T extends NativeEnumObject> implements Schema<T[keyof T]>{
+export class NativeEnumSchema<const T extends NativeEnumObject> implements Schema<T[keyof T]>{
   _inferType!: T[keyof T];
   private readonly values: ReadonlySet<string | number>;
 
@@ -1343,7 +1485,7 @@ class NativeEnumSchema<const T extends NativeEnumObject> implements Schema<T[key
  *
  * When the input is declared `as const`, inference produces the union of its string literals.
  */
-class EnumSchema<const T extends readonly string[]> implements Schema<T[number]>{
+export class EnumSchema<const T extends readonly string[]> implements Schema<T[number]>{
   _inferType!: T[number];
   private readonly enumValues: ReadonlySet<string>;
 
@@ -1407,7 +1549,7 @@ class EnumSchema<const T extends readonly string[]> implements Schema<T[number]>
 }
 
 
-class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>{
+export class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>{
   _inferType!: T["_inferType"] | null;
 
   constructor(private inner: T){}
@@ -1453,7 +1595,7 @@ class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>
   }
 }
 
-class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferType"]>{
+export class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferType"]>{
   _inferType!: T["_inferType"];
 
   constructor(private inner: T, private value: V){}
@@ -1487,7 +1629,7 @@ class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferType"]>{
   }
 }
 
-class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] | undefined>{
+export class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] | undefined>{
   _inferType!: T["_inferType"] | undefined;
 
   constructor(private inner: T){}
@@ -1525,7 +1667,7 @@ class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] | undef
   }
 }
 
-class SerdeSchema<T extends Schema> implements Schema<T["_inferType"]>{
+export class SerdeSchema<T extends Schema> implements Schema<T["_inferType"]>{
   _inferType!: T["_inferType"];
 
   constructor(
@@ -1570,7 +1712,7 @@ class SerdeSchema<T extends Schema> implements Schema<T["_inferType"]>{
 /**
  * When serializing and deserializing, if the target type does not match the specified type, the default value will be used instead.
  */
-class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
+export class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
   _inferType!: T["_inferType"];
 
   constructor(private inner: T, public readonly value: T["_inferType"]){}
@@ -1608,12 +1750,12 @@ class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
 
 /**
  * `Please use this Schmea with caution. It will eliminate all errors and may yield unexpected results.`
- * 
+ *
  * * When serializing and deserializing, if any error occurs, the default values will be used as substitutes.
  * * If the value cannot be properly serialized, this will result in the creation of an incorrect JSON data without throwing an error.
  * * When deserializing, if the input data is in an invalid JSON format, the default values will be used, but unexpected values may be obtained.
  */
-class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
+export class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
   _inferType!: T["_inferType"];
 
   constructor(private inner: T, public readonly value: T["_inferType"]){}
@@ -1711,6 +1853,12 @@ export function tuple<const T extends readonly Schema[]>(items: T){
 export function object<T extends Record<string, Schema>>(shape: T){
   return new ObjectSchema(shape);
 }
+export function looseObject<T extends Record<string, Schema>>(shape: T){
+  return new LooseObjectSchema(shape);
+}
+export function strictObject<T extends Record<string, Schema>>(shape: T){
+  return new StrictObjectSchema(shape);
+}
 export function record<V extends Schema>(value: V){
   return new RecordSchema(value);
 }
@@ -1727,6 +1875,7 @@ export function union<const T extends readonly [Schema, ...Schema[]]>(...variant
   return new UnionSchema(variants);
 }
 
+
 function isReverseMappingKey(key: string): boolean{
   return key !== "" && !Number.isNaN(Number(key));
 }
@@ -1737,4 +1886,35 @@ function isRecordObject(value: unknown): value is Record<string, unknown>{
   }
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+function setObjectProperty(object: Record<string, unknown>, key: string, value: unknown): void{
+  Object.defineProperty(object, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function generateObjectKeyTable<T extends Record<string, Schema>>(
+  shape: T,
+  fieldRename: { readonly [K in keyof T]?: string },
+  fieldAlias: { readonly [K in keyof T]?: readonly string[] },
+): Readonly<Record<string, string>>{
+  const keyTable = Object.create(null) as Record<string, string>;
+  for(const key of Object.keys(shape) as (keyof T)[]){
+    const aliases = fieldAlias[key];
+    if(aliases !== undefined){
+      for(const alias of aliases){
+        keyTable[alias] = String(key);
+      }
+    }
+
+    const rename = fieldRename[key];
+    if(rename !== undefined){
+      keyTable[rename] = String(key);
+    }
+  }
+  return Object.freeze(keyTable);
 }
