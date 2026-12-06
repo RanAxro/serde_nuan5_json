@@ -61,6 +61,8 @@ IS_DIGIT_CHAR[CHAR.Num7] = 1;
 IS_DIGIT_CHAR[CHAR.Num8] = 1;
 IS_DIGIT_CHAR[CHAR.Num9] = 1;
 
+const MAX_SAFE_INTEGER_TEXT = Number.MAX_SAFE_INTEGER.toString();
+
 
 export class Nuan5JsonDeserializerRecord extends DeserializerRecord{
   readonly de: Nuan5JsonDeserializer;
@@ -85,13 +87,15 @@ export class Nuan5JsonDeserializer extends Deserializer{
   protected readonly length: number;
   index: number;
   remainingDepth: number;
+  readonly autoBigint: boolean;
 
-  constructor(input: string, remainingDepth: number = 128){
+  constructor(input: string, remainingDepth: number = 128, autoBigint: boolean = false){
     super();
     this.input = input;
     this.length = input.length;
     this.index = 0;
     this.remainingDepth = remainingDepth;
+    this.autoBigint = autoBigint;
   }
 
   override record(): Nuan5JsonDeserializerRecord{
@@ -277,6 +281,28 @@ export class Nuan5JsonDeserializer extends Deserializer{
   }
 
   // parse number
+  isIntegerOutsideSafeRange(): boolean{
+    let index = this.index;
+    while(index < this.length){
+      const c = this.input.charCodeAt(index);
+      if(c >= 128 || !IS_DIGIT_CHAR[c]) break;
+      index += 1;
+    }
+    if(index === this.index) return false;
+
+    const next = this.input.charCodeAt(index);
+    if(next === CHAR.Dot || next === CHAR.e || next === CHAR.E) return false;
+
+    const integer = this.input.slice(this.index, index);
+    return integer.length > MAX_SAFE_INTEGER_TEXT.length
+      || (integer.length === MAX_SAFE_INTEGER_TEXT.length && integer > MAX_SAFE_INTEGER_TEXT);
+  }
+  parseAnyNumber(positive: boolean): Result<number | bigint, Error>{
+    if(this.autoBigint && this.isIntegerOutsideSafeRange()){
+      return this.parseBigint(positive);
+    }
+    return this.parseInteger(positive);
+  }
   parseInteger(positive: boolean): Result<number, Error>{
     const r1 = this.expectNext();
     if(!r1.ok) return err(r1.error);
@@ -520,14 +546,18 @@ export class Nuan5JsonDeserializer extends Deserializer{
     }
     if(c === CHAR.Hypen){
       this.discard();
-      const r1 = this.parseInteger(false);
+      const r1 = this.parseAnyNumber(false);
       if(!r1.ok) return err(r1.error);
-      return visitor.visitNumber(r1.data);
+      return typeof r1.data === "bigint"
+        ? visitor.visitBigint(r1.data)
+        : visitor.visitNumber(r1.data);
     }
     if(c < 128 && IS_DIGIT_CHAR[c]){
-      const r1 = this.parseInteger(true);
+      const r1 = this.parseAnyNumber(true);
       if(!r1.ok) return err(r1.error);
-      return visitor.visitNumber(r1.data);
+      return typeof r1.data === "bigint"
+        ? visitor.visitBigint(r1.data)
+        : visitor.visitNumber(r1.data);
     }
     if(c === CHAR.Quote){
       this.discard();

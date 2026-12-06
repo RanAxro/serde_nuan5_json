@@ -44,12 +44,18 @@ export namespace Nuan5Json{
     return unwarp(trySerialize(value, schema, options));
   }
 
+  /**
+   * @param {number} [remainingDepth=128] The maximum allowed nesting depth
+   * @param {boolean} [autoBigint=false] When using deserializeAny, integer numbers that are
+   *  less than `Number.MIN_SAFE_INTEGER` or greater than `Number.MAX_SAFE_INTEGER` will be automatically converted to `bigint`.
+   */
   export interface DeserializeOptions{
     remainingDepth?: number;
+    autoBigint?: boolean;
   }
 
   export function tryDeserializeAny(value: string, options: DeserializeOptions = {}): Result<unknown, Error>{
-    const de = new Nuan5JsonDeserializer(value, options.remainingDepth);
+    const de = new Nuan5JsonDeserializer(value, options.remainingDepth, options.autoBigint);
     return de.deserializeAny(ANY_VISITOR);
   }
 
@@ -58,7 +64,7 @@ export namespace Nuan5Json{
   }
 
   export function tryDeserialize<T>(value: string, schema: Schema<T>, options: DeserializeOptions = {}): Result<T, Error>{
-    const de = new Nuan5JsonDeserializer(value, options.remainingDepth);
+    const de = new Nuan5JsonDeserializer(value, options.remainingDepth, options.autoBigint);
     return schema._deserialize(de);
   }
 
