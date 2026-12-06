@@ -1039,6 +1039,159 @@ class StringLiteralSchema<T extends string> implements Schema<T>{
   }
 }
 
+export type NativeEnumObject = Record<string, string | number>;
+
+/**
+ * A schema backed by a TypeScript enum object.
+ *
+ * Numeric enum reverse mappings are ignored, so only declared enum values are considered valid.
+ */
+class NativeEnumSchema<const T extends NativeEnumObject> implements Schema<T[keyof T]>{
+  _inferType!: T[keyof T];
+  private readonly values: ReadonlySet<string | number>;
+
+  constructor(public readonly enumObject: T){
+    const values = new Set<string | number>();
+    for(const key of Object.keys(enumObject)){
+      const value = enumObject[key];
+      if(value === undefined) continue;
+
+      // Numeric enums expose reverse mappings such as { 0: "Idle", Idle: 0 }.
+      if(typeof value === "number" || !isReverseMappingKey(key)){
+        values.add(value);
+      }
+    }
+    this.values = values;
+  }
+
+  _inspect(value: unknown): boolean{
+    return (typeof value === "string" || typeof value === "number")
+      && this.values.has(value);
+  }
+
+  _serialize(serializer: Serializer, value: T[keyof T]): Result<void, Error>{
+    if(!this._inspect(value)){
+      return err(SerdeError.code(
+        SerdeErrorCode.UnexpectedValue,
+        "Expected Native Enum value, but: " + String(value),
+      ));
+    }
+
+    if(typeof value === "number"){
+      return serializer.serializeNumber(value);
+    }
+    return serializer.serializeString(value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T[keyof T], Error>{
+    const result = deserializer.deserializeAny(ANY_VISITOR);
+    if(!result.ok) return err(result.error);
+    if(this._inspect(result.data)){
+      return ok(result.data as T[keyof T]);
+    }
+    return err(SerdeError.code(
+      SerdeErrorCode.UnexpectedValue,
+      "Expected Native Enum value, but: " + String(result.data),
+    ));
+  }
+
+  _miss(): T[keyof T] | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: T[keyof T]){
+    return new DefaultSchema<T[keyof T], this>(this, value);
+  }
+
+  invalid(value: T[keyof T]){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T[keyof T]){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<T[keyof T]>){
+    return new SerdeSchema<NativeEnumSchema<T>>(this, serde.ser, serde.de);
+  }
+}
+
+/**
+ * A schema backed by a fixed set of string values.
+ *
+ * When the input is declared `as const`, inference produces the union of its string literals.
+ */
+class EnumSchema<const T extends readonly string[]> implements Schema<T[number]>{
+  _inferType!: T[number];
+  private readonly enumValues: ReadonlySet<string>;
+
+  constructor(public readonly values: T){
+    this.enumValues = new Set(values);
+  }
+
+  _inspect(value: unknown): boolean{
+    return typeof value === "string" && this.enumValues.has(value);
+  }
+
+  _serialize(serializer: Serializer, value: T[number]): Result<void, Error>{
+    if(!this._inspect(value)){
+      return err(SerdeError.code(
+        SerdeErrorCode.UnexpectedValue,
+        "Expected Enum value, but: " + String(value),
+      ));
+    }
+    return serializer.serializeString(value);
+  }
+
+  _deserialize(deserializer: Deserializer): Result<T[number], Error>{
+    const result = deserializer.deserializeString(STRING_VISITOR);
+    if(!result.ok) return err(result.error);
+    if(this._inspect(result.data)){
+      return ok(result.data as T[number]);
+    }
+    return err(SerdeError.code(
+      SerdeErrorCode.UnexpectedValue,
+      "Expected Enum value, but: " + result.data,
+    ));
+  }
+
+  _miss(): T[number] | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: T[number]){
+    return new DefaultSchema<T[number], this>(this, value);
+  }
+
+  invalid(value: T[number]){
+    return new InvalidSchema(this, value);
+  }
+
+  error(value: T[number]){
+    return new ErrorSchema(this, value);
+  }
+
+  serdeWith(serde: Serde<T[number]>){
+    return new SerdeSchema<EnumSchema<T>>(this, serde.ser, serde.de);
+  }
+}
+
 
 class NullableSchema<T extends Schema> implements Schema<T["_inferType"] | null>{
   _inferType!: T["_inferType"] | null;
@@ -1320,6 +1473,12 @@ export function bigint(){
 export function string(){
   return new StringSchema();
 }
+export function enumOf<const T extends NativeEnumObject>(enumObject: T){
+  return new NativeEnumSchema(enumObject);
+}
+export function enumeration<const T extends readonly string[]>(values: T){
+  return new EnumSchema(values);
+}
 export function none(){
   return new NullSchema();
 }
@@ -1346,4 +1505,8 @@ export function map<K extends Schema, V extends Schema>(key: K, value: V){
  */
 export function union<const T extends readonly [Schema, ...Schema[]]>(...variants: T){
   return new UnionSchema(variants);
+}
+
+function isReverseMappingKey(key: string): boolean{
+  return key !== "" && !Number.isNaN(Number(key));
 }

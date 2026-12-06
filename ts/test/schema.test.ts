@@ -1,8 +1,31 @@
 import { describe, expect, it } from "vitest";
 
 import { SerdeError, SerdeErrorCode } from "../src/core/error";
-import { date, number, object, string, union } from "../src/core/schema/impl";
+import {
+  date,
+  enumOf,
+  enumeration,
+  number,
+  object,
+  string,
+  union,
+} from "../src/core/schema/impl";
 import { Nuan5Json } from "../src/nuan5json";
+
+enum NumericState {
+  Idle,
+  Running = 5,
+}
+
+enum StringState {
+  Idle = "idle",
+  Running = "running",
+}
+
+enum MixedState {
+  None = 0,
+  Named = "named",
+}
 
 
 describe("union schema", () => {
@@ -42,6 +65,75 @@ describe("union schema", () => {
 
     expect(error).toBeInstanceOf(SerdeError);
     expect(error).toMatchObject({ code: SerdeErrorCode.UnexpectedField });
+  });
+});
+
+describe("native enum schema", () => {
+  it("serializes and deserializes numeric enums without exposing reverse mappings", () => {
+    const schema = enumOf(NumericState);
+
+    expect(Nuan5Json.serialize(NumericState.Running, schema)).toBe("5");
+    expect(Nuan5Json.deserialize("0", schema)).toBe(NumericState.Idle);
+    expect(() => Nuan5Json.deserialize('"Idle"', schema)).toThrow(SerdeError);
+  });
+
+  it("supports string and mixed enums", () => {
+    const stringSchema = enumOf(StringState);
+    const mixedSchema = enumOf(MixedState);
+
+    expect(Nuan5Json.serialize(StringState.Running, stringSchema)).toBe('"running"');
+    expect(Nuan5Json.deserialize('"idle"', stringSchema)).toBe(StringState.Idle);
+    expect(Nuan5Json.serialize(MixedState.None, mixedSchema)).toBe("0");
+    expect(Nuan5Json.deserialize('"named"', mixedSchema)).toBe(MixedState.Named);
+  });
+
+  it("rejects values that are not part of the enum", () => {
+    const schema = enumOf(NumericState);
+    const result = Nuan5Json.tryDeserialize("3", schema);
+
+    expect(result.ok).toBe(false);
+    if(!result.ok){
+      expect(result.error).toBeInstanceOf(SerdeError);
+      expect(result.error).toMatchObject({ code: SerdeErrorCode.UnexpectedValue });
+    }
+    expect(() => Nuan5Json.serialize(3 as NumericState, schema)).toThrow(SerdeError);
+  });
+});
+
+describe("enumeration schema", () => {
+  const valueSchema = enumeration(["idle", "running", "stopped"] as const);
+
+  it("serializes and deserializes string values", () => {
+    expect(Nuan5Json.serialize("running", valueSchema)).toBe('"running"');
+
+    const value: "idle" | "running" | "stopped" = Nuan5Json.deserialize(
+      '"idle"',
+      valueSchema,
+    );
+    expect(value).toBe("idle");
+  });
+
+  it("rejects values outside the enumeration", () => {
+    const result = Nuan5Json.tryDeserialize('"unknown"', valueSchema);
+
+    expect(result.ok).toBe(false);
+    if(!result.ok){
+      expect(result.error).toBeInstanceOf(SerdeError);
+      expect(result.error).toMatchObject({ code: SerdeErrorCode.UnexpectedValue });
+    }
+    expect(() => Nuan5Json.serialize("unknown" as "idle", valueSchema)).toThrow(SerdeError);
+  });
+
+  it("supports optional and default values", () => {
+    const schema = object({
+      status: valueSchema.default("idle"),
+      note: valueSchema.optional(),
+    });
+
+    expect(Nuan5Json.deserialize("{}", schema)).toEqual({
+      status: "idle",
+      note: undefined,
+    });
   });
 });
 

@@ -283,10 +283,8 @@ export class Nuan5JsonDeserializer extends Deserializer{
     const c = r1.data;
 
     if(c === CHAR.Num0){
-      const r2 = this.expectPeek();
-      if(!r2.ok) return err(r2.error);
-      const cc = r2.data;
-
+      const cc = this.peek();
+      if(cc === null) return this.parseNumber(positive, 0);
       if(cc < 128 && IS_DIGIT_CHAR[cc]) return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
       return this.parseNumber(positive, 0);
     }
