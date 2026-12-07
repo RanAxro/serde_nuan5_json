@@ -371,12 +371,14 @@ export class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
       override visitSeq(seq: SeqAccess): Result<Infer<T>[], Error>{
         const array: Infer<T>[] = [];
         for(;;){
-          const r1 = seq.nextElement<Infer<T>>(this.item._deserialize);
+          const r1 = seq.nextElement<Infer<T>>(
+            (de) => this.item._deserialize(de),
+          );
           if(!r1.ok) return err(r1.error);
-          const element = r1.data;
+          const nextElement = r1.data;
 
-          if(element === undefined) break;
-          array.push(element);
+          if(!nextElement.hasElement) break;
+          array.push(nextElement.element);
         }
         return ok(array);
       }
@@ -465,30 +467,22 @@ export class TupleSchema<const T extends readonly Schema[]> implements Schema<{ 
         const value: unknown[] = [];
         for(let i = 0; i < this.items.length; i++){
           const item = this.items[i]!;
-          let present = false;
           const r1 = seq.nextElement(
-            (de) => {
-              present = true;
-              return item._deserialize.call(item, de);
-            },
+            (de) => item._deserialize.call(item, de),
           );
           if(!r1.ok) return err(r1.error);
-          if(!present){
+          if(!r1.data.hasElement){
             return err(SerdeError.code(
               SerdeErrorCode.UnexpectedValue,
               "Expected Tuple with more than " + i + " elements",
             ));
           }
-          value.push(r1.data);
+          value.push(r1.data.element);
         }
 
-        let hasExtra = false;
-        const extra = seq.nextElement((de) => {
-          hasExtra = true;
-          return de.deserializeAny(ANY_VISITOR);
-        });
+        const extra = seq.nextElement((de) => de.deserializeAny(ANY_VISITOR));
         if(!extra.ok) return err(extra.error);
-        if(hasExtra){
+        if(extra.data.hasElement){
           return err(SerdeError.code(
             SerdeErrorCode.UnexpectedValue,
             "Expected Tuple with " + this.items.length + " elements",
@@ -637,13 +631,13 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
           if(!r1.ok) return err(r1.error);
           const rawKey = r1.data;
 
-          if(rawKey === undefined) break;
-          const key = this.keyTable[rawKey] ?? rawKey;
+          if(!rawKey.hasElement) break;
+          const key = this.keyTable[rawKey.element] ?? rawKey.element;
           const valueSchema = Object.hasOwn(this.shape, key)
             ? this.shape[key]
             : undefined;
           if(valueSchema === undefined){
-            const r2 = this.deserializeUnknownField(map, object, rawKey);
+            const r2 = this.deserializeUnknownField(map, object, rawKey.element);
             if(!r2.ok) return err(r2.error);
             continue;
           }
@@ -894,13 +888,13 @@ export class RecordSchema<V extends Schema> implements Schema<Record<string, Inf
           const r1 = map.nextKey(DESERIALIZE_STRING);
           if(!r1.ok) return err(r1.error);
           const key = r1.data;
-          if(key === undefined) break;
+          if(!key.hasElement) break;
 
           const r2 = map.nextValue(
             (de) => this.valueSchema._deserialize(de),
           );
           if(!r2.ok) return err(r2.error);
-          Object.defineProperty(record, key, {
+          Object.defineProperty(record, key.element, {
             value: r2.data,
             writable: true,
             enumerable: true,
@@ -980,12 +974,14 @@ export class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
       override visitSeq(seq: SeqAccess): Result<Set<Infer<T>>, Error>{
         const set: Set<Infer<T>> = new Set();
         for(;;){
-          const r1 = seq.nextElement<Infer<T>>(this.item._deserialize);
+          const r1 = seq.nextElement<Infer<T>>(
+            (de) => this.item._deserialize(de),
+          );
           if(!r1.ok) return err(r1.error);
-          const element = r1.data;
+          const nextElement = r1.data;
 
-          if(element === undefined) break;
-          set.add(element);
+          if(!nextElement.hasElement) break;
+          set.add(nextElement.element);
         }
         return ok(set);
       }
@@ -1063,16 +1059,20 @@ export class MapSchema<K extends Schema, V extends Schema> implements Schema<Map
       override visitMap(map: MapAccess): Result<Map<Infer<K>, Infer<V>>, Error>{
         const m: Map<Infer<K>, Infer<V>> = new Map();
         for(;;){
-          const r1 = map.nextKey<Infer<K>>(this.key._deserialize);
+          const r1 = map.nextKey<Infer<K>>(
+            (de) => this.key._deserialize(de),
+          );
           if(!r1.ok) return err(r1.error);
-          const key = r1.data;
+          const nextKey = r1.data;
 
-          if(key === undefined) break;
-          const r2 = map.nextValue<Infer<V>>(this.value._deserialize);
+          if(!nextKey.hasElement) break;
+          const r2 = map.nextValue<Infer<V>>(
+            (de) => this.value._deserialize(de),
+          );
           if(!r2.ok) return err(r2.error);
           const value = r2.data;
 
-          m.set(key, value);
+          m.set(nextKey.element, value);
         }
         return ok(m);
       }
@@ -1567,7 +1567,9 @@ export class NullableSchema<T extends Schema> implements Schema<T["_inferType"] 
   }
 
   _deserialize(deserializer: Deserializer): Result<T["_inferType"] | null, Error>{
-    return deserializer.deserializeOption(new OptionVisitor(this.inner._deserialize));
+    return deserializer.deserializeOption(new OptionVisitor(
+      (de) => this.inner._deserialize(de),
+    ));
   }
 
   _miss(): T["_inferType"] | null | undefined{
@@ -1647,7 +1649,9 @@ export class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] 
   }
 
   _deserialize(deserializer: Deserializer): Result<T["_inferType"] | undefined, Error>{
-    return deserializer.deserializeOption(new OptionVisitor(this.inner._deserialize));
+    return deserializer.deserializeOption(new OptionVisitor(
+      (de) => this.inner._deserialize(de),
+    ));
   }
 
   _miss(): T["_inferType"] | undefined{

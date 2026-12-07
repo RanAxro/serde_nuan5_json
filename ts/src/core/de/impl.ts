@@ -49,10 +49,10 @@ export class AnyVisitor extends Visitor<unknown>{
     for(;;){
       const r1 = seq.nextElement(DESERIALIZE_ANY);
       if(!r1.ok) return err(r1.error);
-      const item = r1.data;
+      const nextElement = r1.data;
 
-      if(item === undefined) break;
-      array.push(item);
+      if(!nextElement.hasElement) break;
+      array.push(nextElement.element);
     }
     return ok(array);
   }
@@ -61,14 +61,14 @@ export class AnyVisitor extends Visitor<unknown>{
     for(;;){
       const r1 = map.nextKey(DESERIALIZE_ANY);
       if(!r1.ok) return err(r1.error);
-      const key = r1.data;
+      const nextKey = r1.data;
 
-      if(key === undefined) break;
+      if(!nextKey.hasElement) break;
       const r2 = map.nextValue(DESERIALIZE_ANY);
       if(!r2.ok) return err(r2.error);
       const value = r2.data;
 
-      Object.defineProperty(record, String(key), {
+      Object.defineProperty(record, String(nextKey.element), {
         value,
         writable: true,
         enumerable: true,
@@ -115,10 +115,10 @@ export class DateVisitor extends Visitor<Date>{
     for(;;){
       const r1 = seq.nextElement(DESERIALIZE_NUMBER);
       if(!r1.ok) return err(r1.error);
-      const element = r1.data;
+      const nextElement = r1.data;
 
-      if(element === undefined) break;
-      array.push(element);
+      if(!nextElement.hasElement) break;
+      array.push(nextElement.element);
     }
     if(array[0] === undefined || array[1] === undefined) return super.visitSeq(seq);
     return checkDate(
@@ -136,10 +136,10 @@ export class RegExpVisitor extends Visitor<RegExp>{
     for(;;){
       const r1 = seq.nextElement(DESERIALIZE_STRING);
       if(!r1.ok) return err(r1.error);
-      const element = r1.data;
+      const nextElement = r1.data;
 
-      if(element === undefined) break;
-      array.push(element);
+      if(!nextElement.hasElement) break;
+      array.push(nextElement.element);
     }
     if(array[0] === undefined) return super.visitSeq(seq);
     return createRegExp(array[0], array[1]);
@@ -152,12 +152,12 @@ export class RegExpVisitor extends Visitor<RegExp>{
       if(!r1.ok) return err(r1.error);
       const key = r1.data;
 
-      if(key === undefined) break;
+      if(!key.hasElement) break;
       const r2 = map.nextValue(DESERIALIZE_STRING);
       if(!r2.ok) return err(r2.error);
       const value = r2.data;
 
-      switch(key){
+      switch(key.element){
         case "source": source = value; break;
         case "flags": flags = value; break;
       }

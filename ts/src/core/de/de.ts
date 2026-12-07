@@ -47,11 +47,20 @@ export abstract class DeserializerRecord{
 
 export type Deserialize<T> = (deserializer: Deserializer) => Result<T, Error>;
 
+export type NextElement<T> = { hasElement: false } | { hasElement: true, element: T };
+
+export function noElement<T>(): NextElement<T>{
+  return { hasElement: false };
+} 
+export function element<T>(element: T): NextElement<T>{
+  return { hasElement: true, element: element };
+} 
+
 export abstract class SeqAccess{
-  abstract nextElement<T>(deserializeElement: Deserialize<T>): Result<T | undefined, Error>;
+  abstract nextElement<T>(deserializeElement: Deserialize<T>): Result<NextElement<T>, Error>;
 }
 
 export abstract class MapAccess{
-  abstract nextKey<K>(deserializeKey: Deserialize<K>): Result<K | undefined, Error>;
+  abstract nextKey<K>(deserializeKey: Deserialize<K>): Result<NextElement<K>, Error>;
   abstract nextValue<V>(deserializeValue: Deserialize<V>): Result<V, Error>;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
-import { bigint, date, map, number, regExp, string } from "../src/core/schema/impl";
+import { array, bigint, date, literal, map, number, regExp, string } from "../src/core/schema/impl";
 import { SerdeError, SerdeErrorCode } from "../src/core/error";
 import { Nuan5JsonSerdeErrorCode } from "../src/error";
 
@@ -11,6 +11,12 @@ describe("deserialize", () => {
     const test = [null, true, false];
 
     expect(Nuan5Json.deserializeAny(input)).toEqual(test);
+  });
+
+  it("distinguishes absent sequence entries from undefined values", () => {
+    expect(
+      Nuan5Json.deserialize("[null]", array(literal(undefined))),
+    ).toEqual([undefined]);
   });
 
   it("deserialize numeric map", () => {

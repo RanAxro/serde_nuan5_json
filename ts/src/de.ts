@@ -1,7 +1,7 @@
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode, Nuan5JsonSerdeType } from "./error";
-import { Deserializer, SeqAccess, MapAccess, type Visitor, type Deserialize, DeserializerRecord } from "./core/de/de";
+import { Deserializer, SeqAccess, MapAccess, type Visitor, type Deserialize, DeserializerRecord, type NextElement, element, noElement } from "./core/de/de";
 import { NumberDeserializer } from "./core/de/value";
-import { err, ok, type Result } from "./core/error";
+import { err, ok, type Result, map as mapResult } from "./core/error";
 
 
 export interface Position{
@@ -1208,20 +1208,20 @@ export class Nuan5JsonSeqAccess extends SeqAccess{
     this.kind = kind;
   }
 
-  override nextElement<T>(deserializeElement: Deserialize<T>): Result<T | undefined, Error>{
+  override nextElement<T>(deserializeElement: Deserialize<T>): Result<NextElement<T>, Error>{
     const c = this.de.parseWhitespace();
     if(c === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
-    if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return ok(undefined);
+    if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return ok(noElement());
     if(this.first){
       this.first = false;
-      return deserializeElement(this.de);
+      return mapResult(deserializeElement(this.de), element);
     }
     if(c === CHAR.Comma){
       this.de.discard();
       const cc = this.de.parseWhitespace();
       if(cc === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingValue));
       if(cc === CHAR.CloseBracket) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
-      return deserializeElement(this.de);
+      return mapResult(deserializeElement(this.de), element);
     }
     return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedArrayCommaOrEnd));
   }
@@ -1273,10 +1273,10 @@ export class Nuan5JsonMapAccess extends MapAccess{
     }
   }
 
-  override nextKey<K>(deserializeKey: Deserialize<K>): Result<K | undefined, Error>{
+  override nextKey<K>(deserializeKey: Deserialize<K>): Result<NextElement<K>, Error>{
     const c = this.de.parseWhitespace();
     if(c === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingObject));
-    if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return ok(undefined);
+    if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return ok(noElement());
     if(this.first){
       this.first = false;
       switch(this.kind){
@@ -1287,13 +1287,13 @@ export class Nuan5JsonMapAccess extends MapAccess{
 
           const next = this.de.parseWhitespace();
           if(next === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
-          if(next === CHAR.CloseBracket) return ok(undefined);
-          return deserializeKey(new NumberDeserializer(this.index));
+          if(next === CHAR.CloseBracket) return ok(noElement());
+          return mapResult(deserializeKey(new NumberDeserializer(this.index)), element);
         }
         case TableKind.Object:
-          return deserializeKey(new MapKeyDeserializer(this.de));
+          return mapResult(deserializeKey(new MapKeyDeserializer(this.de)), element);
         case TableKind.NumericMap:
-          return deserializeKey(this.de);
+          return mapResult(deserializeKey(this.de), element);
       }
     }
     if(c === CHAR.Comma){
@@ -1309,11 +1309,11 @@ export class Nuan5JsonMapAccess extends MapAccess{
 
           const next = this.de.parseWhitespace();
           if(next === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
-          if(next === CHAR.CloseBracket) return ok(undefined);
-          return deserializeKey(new NumberDeserializer(this.index));
+          if(next === CHAR.CloseBracket) return ok(noElement());
+          return mapResult(deserializeKey(new NumberDeserializer(this.index)), element);
         }
         case TableKind.Object:
-          if(cc === CHAR.Quote) return deserializeKey(new MapKeyDeserializer(this.de));
+          if(cc === CHAR.Quote) return mapResult(deserializeKey(new MapKeyDeserializer(this.de)), element);
           if(cc === CHAR.CloseBrace) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
           return err(this.de.peekError(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
         case TableKind.NumericMap:
@@ -1322,7 +1322,7 @@ export class Nuan5JsonMapAccess extends MapAccess{
             || (cc < 128 && IS_DIGIT_CHAR[cc])
             || (this.de.allowInvalidNumber && this.de.isInvalidNumberStart())
           ){
-            return deserializeKey(this.de);
+            return mapResult(deserializeKey(this.de), element);
           }
           if(cc === CHAR.CloseBracket) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
           return err(this.de.peekError(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));

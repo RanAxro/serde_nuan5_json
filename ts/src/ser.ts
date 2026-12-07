@@ -379,6 +379,10 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
   }
 
   override end(): Result<void, Error>{
+    if(this.state == State.First && !this.asSparseArray){
+      this.ser.output = this.ser.formatter.beginArray(this.ser.output, this.len);
+    }
+
     if(this.asSparseArray){
       return this.endSparseArray();
     }else{
@@ -519,7 +523,7 @@ class Nuan5JsonSerializeMap extends SerializeMap{
     }
   }
 
-  serializeAsSeq(): Result<void, Error>{
+  protected serializeAsSeq(): Result<void, Error>{
     const r1 = this.ser.serializeSeq(this.max);
     if(!r1.ok) return err(r1.error);
     const serializeSeq = r1.data;
