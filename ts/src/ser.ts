@@ -285,15 +285,19 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
 
   // # inspect stream's state
   // The index of the last valid element
-  protected lastValidElement: number = 0;
+  protected lastValidElement: number = -1;
   // The number of invalid elements at the end of the array
   protected tailInvalidElementNum: number = 0;
   // The number of valid elements in the array
   protected validElementNum: number = 0;
   protected asSparseArray: boolean = false;
 
+  // state of serializeSparseArray
   protected serializeSparseArray: Nuan5JsonSerializeMap | undefined;
   protected currentKey = 0;
+
+  // state of serializeArray
+  protected consecutiveInvalidElement: number = 0;
 
   constructor(ser: Nuan5JsonSerializer, len: number){
     super();
@@ -312,12 +316,12 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
     if(element === undefined){
       this.tailInvalidElementNum++;
     }else{
-      this.lastValidElement += this.tailInvalidElementNum;
+      this.lastValidElement += this.tailInvalidElementNum + 1;
       this.tailInvalidElementNum = 0;
       this.validElementNum++;
     }
 
-    this.asSparseArray = this.lastValidElement > this.validElementNum * this.sparseRatio;
+    this.asSparseArray = this.lastValidElement + 1 > this.validElementNum * this.sparseRatio;
 
     return true;
   }
@@ -351,22 +355,47 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
     return this.serializeSparseArray.end();
   }
 
+  // Collect invalid elements until a valid element is encountered, and then write them all at once.
+  // Implement the function to ignore the invalid elements at the end of the array
   protected serializeArrayElement<T>(element: T, serializeElement: Serialize<T>): Result<void, Error>{
-    if(this.state == State.First){
-      this.ser.output = this.ser.formatter.beginArray(this.ser.output, this.len);
+    if(element === undefined){
+      this.consecutiveInvalidElement++;
+    }else{
+      if(this.state == State.First){
+        this.ser.output = this.ser.formatter.beginArray(this.ser.output, this.len);
+      }
+
+      const r1 = this.serializeArrayInvalidElement();
+      if(!r1.ok) return err(r1.error);
+        
+      this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
+      const r2 = serializeElement(this.ser, element);
+      if(!r2.ok) return err(r2.error);
+
+      this.ser.output = this.ser.formatter.endArrayValue(this.ser.output);
+      this.state = State.Rest;
     }
 
-    this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
-    const r1 = serializeElement(this.ser, element);
-    if(!r1.ok) return err(r1.error);
+    return ok(void 0);
+  }
 
-    this.ser.output = this.ser.formatter.endArrayValue(this.ser.output);
-    this.state = State.Rest;
+  protected serializeArrayInvalidElement(): Result<void, Error>{
+    while(this.consecutiveInvalidElement){
+      this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
+      const r1 = SERIALIZE_NONE(this.ser, undefined);
+      if(!r1.ok) return err(r1.error);
+
+      this.ser.output = this.ser.formatter.endArrayValue(this.ser.output);
+      this.state = State.Rest;
+
+      this.consecutiveInvalidElement--;
+    }
+
     return ok(void 0);
   }
 
   protected endArray(): Result<void, Error>{
-    this.ser.output = this.ser.formatter.endArray(this.ser.output, this.len);
+    this.ser.output = this.ser.formatter.endArray(this.ser.output, this.len - this.consecutiveInvalidElement);
     return ok(void 0);
   }
 
@@ -380,7 +409,7 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
 
   override end(): Result<void, Error>{
     if(this.state == State.First && !this.asSparseArray){
-      this.ser.output = this.ser.formatter.beginArray(this.ser.output, this.len);
+      this.ser.output = this.ser.formatter.beginArray(this.ser.output, this.len - this.consecutiveInvalidElement);
     }
 
     if(this.asSparseArray){
@@ -960,19 +989,19 @@ export class PrettyFormatter extends Formatter{
   }
 
   /* @inline */
-  override beginArray(buf: string): string{
+  override beginArray(buf: string, len: number): string{
     this.currentIndent += 1;
     this.hasValue = false;
-    return buf + "[";
+    return buf + (len === 0 ? "{" : "[");
   }
   /* @inline */
-  override endArray(buf: string): string{
+  override endArray(buf: string, len: number): string{
     this.currentIndent -= 1;
     if(this.hasValue){
       buf += "\n";
       buf = this.writeIndent(buf);
     }
-    return buf + "]";
+    return buf + (len === 0 ? "}" : "]");
   }
   /* @inline */
   override beginArrayValue(buf: string, first: boolean): string{
@@ -1014,19 +1043,19 @@ export class PrettyFormatter extends Formatter{
     return buf;
   }
   /* @inline */
-  override beginNumericMap(buf: string): string{
+  override beginNumericMap(buf: string, len: number): string{
     this.currentIndent += 1;
     this.hasValue = false;
-    return buf + "[:";
+    return buf + (len === 0 ? "{" : "[:");
   }
   /* @inline */
-  override endNumericMap(buf: string): string{
+  override endNumericMap(buf: string, len: number): string{
     this.currentIndent -= 1;
     if(this.hasValue){
       buf += "\n";
       buf = this.writeIndent(buf);
     }
-    return buf + "]";
+    return buf + (len === 0 ? "}" : "]");
   }
   /* @inline */
   override beginNumericMapKey(buf: string, first: boolean): string{

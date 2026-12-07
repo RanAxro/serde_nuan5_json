@@ -146,6 +146,12 @@ describe("serialize", () => {
     expect(Nuan5Json.serializeAny(input)).toBe(JSON.stringify(input));
   });
 
+  it("serialize Hole Array", () => {
+    const input = new Array(100);
+
+    expect(Nuan5Json.serializeAny(input)).toBe("{}");
+  });
+
   it("pretty-prints with a configurable indentation", () => {
     expect(Nuan5Json.serializeAny([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
   });
