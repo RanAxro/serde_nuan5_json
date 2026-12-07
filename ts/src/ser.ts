@@ -23,6 +23,12 @@ export enum NumericMapFeature{
   All,
 }
 
+/* @inline */
+function formatNumber(value: number, numberPrecision: number): string{
+  if(numberPrecision >= 17) return value + "";
+  return Number(value.toPrecision(numberPrecision)).toString();
+}
+
 export class Nuan5JsonSerializerRecord extends SerializerRecord{
   constructor(protected readonly restoreState: () => void){
     super();
@@ -35,26 +41,29 @@ export class Nuan5JsonSerializerRecord extends SerializerRecord{
 
 export class Nuan5JsonSerializer extends Serializer{
   output: string;
+  readonly formatter: Formatter;
+  readonly numberPrecision: number;
   readonly numericMapFeature: NumericMapFeature;
   readonly sparseRatio: number;
   readonly sparseThreshold: number;
   readonly invalidNumberFeature: InvalidNumberFeature;
-  readonly formatter: Formatter;
 
   constructor(
     formatter: Formatter,
+    numberPrecision: number = 14,
     numericMapFeature: NumericMapFeature = NumericMapFeature.OnlySparseArray,
     sparseRatio: number = 2,
     sparseThreshold: number = 10,
-    invalidNumberFeature: InvalidNumberFeature = InvalidNumberFeature.AsNull,
+    invalidNumberFeature: InvalidNumberFeature = InvalidNumberFeature.Deny,
   ){
     super();
     this.output = "";
+    this.formatter = formatter;
+    this.numberPrecision = numberPrecision;
     this.numericMapFeature = numericMapFeature;
     this.sparseRatio = sparseRatio;
     this.sparseThreshold = sparseThreshold;
     this.invalidNumberFeature = invalidNumberFeature;
-    this.formatter = formatter;
   }
 
   override record(): Nuan5JsonSerializerRecord{
@@ -212,7 +221,7 @@ export class Nuan5JsonSerializer extends Serializer{
   /* @inline */
   override serializeNumber(value: number): Result<void, Error>{
     if(Number.isFinite(value)){
-      this.output = this.formatter.writeNumber(this.output, value);
+      this.output = this.formatter.writeNumberStr(this.output, formatNumber(value, this.numberPrecision));
       return ok(void 0);
     }
 
@@ -585,7 +594,7 @@ class MapKeySerializer extends Serializer{
   /* @inline */
   override serializeNumber(value: number): Result<void, Error>{
     if(Number.isFinite(value)){
-      return this.ser.serializeString(value + "");
+      return this.ser.serializeString(formatNumber(value, this.ser.numberPrecision));
     }else{
       return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
     }

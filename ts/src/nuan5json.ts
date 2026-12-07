@@ -19,13 +19,14 @@ export namespace Nuan5Json{
   /**
    * @param {boolean} [pretty=false] Serialize as pretty JSON
    * @param {string} [indent="  "] If the used indentation is serialized as pretty JSON
+   * @param {number} [numberPrecision=14] Maximum significant digits retained when serializing numbers.
+   * @param {InvalidNumberFeature} [invalidNumberFeature=InvalidNumberFeature.Deny]
+   *  How to serialize NaN and Infinity.
    * @param {NumericMapFeature} [numericMapFeature=NumericMapFeature.OnlySparseArray] 
    * @param {number} [sparseRatio=2] if `Array's valid length` > `The number of valid elements` * `sparseRatio`
    *  it will be serialized as an `SparseArray`.
    * @param {number} [sparseThreshold=10] When the maximum key value of NumericMap is less than or equal to sparseThreshold,
    *  it will be serialized as an array.
-   * @param {InvalidNumberFeature} [invalidNumberFeature=InvalidNumberFeature.AsNull]
-   *  How to serialize NaN and Infinity.
    */
   export interface SerializeOptions{
     pretty?: boolean;
@@ -33,6 +34,7 @@ export namespace Nuan5Json{
     numericMapFeature?: NumericMapFeature;
     sparseRatio?: number;
     sparseThreshold?: number;
+    numberPrecision?: number;
     invalidNumberFeature?: InvalidNumberFeature;
   }
 
@@ -42,6 +44,7 @@ export namespace Nuan5Json{
       : COMPACTFORMATTER;
     const serializer = new Nuan5JsonSerializer(
       formatter,
+      options.numberPrecision,
       options.numericMapFeature,
       options.sparseRatio,
       options.sparseThreshold,
@@ -63,6 +66,7 @@ export namespace Nuan5Json{
       : COMPACTFORMATTER;
     const serializer = new Nuan5JsonSerializer(
       formatter,
+      options.numberPrecision,
       options.numericMapFeature,
       options.sparseRatio,
       options.sparseThreshold,

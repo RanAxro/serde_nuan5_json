@@ -60,8 +60,13 @@
   > Note that this rule does not conflict with the previous one. When `max <= s`, the array will remain unchanged.
 
 * If there are some values that are `null` in `SparseArray`, it will never be serialized as `Array`.
-* For a JSON number whose value lies within the finite `IEEE 754 double-precision` range but whose significant digits exceed the precision a double can represent, the parser typically rounds it to the nearest representable double-precision value; values outside the finite range will overflow to `infinity`  
+* For a JSON number whose value lies within the finite **IEEE 754 double-precision** range but whose significant digits exceed the precision a double can represent, the parser typically rounds it to the nearest representable double-precision value; values outside the finite range will overflow to `infinity`  
   > The largest valid number is `1.7976931348623157e308` and the smallest is `-1.7976931348623157e308`.
+* During serialization, the **precision of the number** can be determined through a configuration. Indicates the number of significant digits to be retained when encoding numbers.  
+The permitted range is from `1` to `16`.
+  > In most cases, `14` is used as the default value in Infinity Nikki.
+  
+  > It is currently known that when serializing the data for home building, `16` is used.
 * Serialization of *invalid number* support. The behavior of serializing `NaN` and `Infinity` is determined by a configuration item. 
   - Reject `NaN` and `Infinity`, and will return an error
   - Serialize `NaN` and `Infinity` to `null`

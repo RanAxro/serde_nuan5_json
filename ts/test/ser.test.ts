@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { Nuan5Json } from "../src/nuan5json";
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "../src/error";
 import { number, regExp } from "../src/core/schema/impl";
-import { InvalidNumberFeature, Nuan5JsonSerializer, PrettyFormatter } from "../src/ser";
+import {
+  InvalidNumberFeature,
+  NumericMapFeature,
+  Nuan5JsonSerializer,
+  PrettyFormatter,
+} from "../src/ser";
 
 describe("serialize", () => {
   it.each([
@@ -16,6 +21,33 @@ describe("serialize", () => {
     { name: "array", input: [1, "two", false, null], expected: '[1,"two",false,null]' },
   ])("serializes $name", ({ input, expected }) => {
     expect(Nuan5Json.serializeAny(input)).toBe(expected);
+  });
+
+  it("rounds finite numbers to the configured significant digits", () => {
+    expect(Nuan5Json.serializeAny(0.1 + 0.2)).toBe("0.3");
+    expect(Nuan5Json.serializeAny(1.23456, { numberPrecision: 4 })).toBe("1.235");
+    expect(Nuan5Json.serializeAny(999.9, { numberPrecision: 3 })).toBe("1000");
+    expect(Nuan5Json.serializeAny(0.1 + 0.2, { numberPrecision: 17 })).toBe(
+      "0.30000000000000004",
+    );
+    expect(Nuan5Json.serializeAny(Number.MAX_VALUE, { numberPrecision: 14 })).toBe(
+      "1.7976931348623e+308",
+    );
+    expect(Nuan5Json.serialize(123.456, number(), { numberPrecision: 3 })).toBe("123");
+  });
+
+  it("applies numberPrecision to numeric map keys", () => {
+    const input = new Map<number, string>([[1.23456, "value"]]);
+
+    expect(Nuan5Json.serializeAny(input, { numberPrecision: 3 })).toBe(
+      '{"1.23":"value"}',
+    );
+    expect(
+      Nuan5Json.serializeAny(input, {
+        numberPrecision: 3,
+        numericMapFeature: NumericMapFeature.All,
+      }),
+    ).toBe('[:1.23:"value"]');
   });
 
   it("rejects NaN and Infinity by default", () => {
