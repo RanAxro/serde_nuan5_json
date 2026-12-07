@@ -3,6 +3,7 @@ import { Nuan5JsonDeserializer } from "./de";
 import { ANY_VISITOR } from "./core/de/impl";
 import type { Schema } from "./core/schema/schema";
 import { err, ok, unwarp, type Result } from "./core/error";
+import { detectCircularReferences as detectCircularReferencesUtil } from "./utils/detect_circular_references";
 
 
 export namespace Nuan5Json{
@@ -53,15 +54,25 @@ export namespace Nuan5Json{
   }
 
   /**
+   * Detects circular references in objects, arrays, Maps, and Sets.
+   * Shared references without a cycle are not reported as circular.
+   */
+  export function detectCircularReferences(value: unknown): boolean{
+    return detectCircularReferencesUtil(value);
+  }
+
+  /**
    * @param {number} [remainingDepth=128] The maximum allowed nesting depth
    * @param {boolean} [autoBigint=false] When using deserializeAny, integer numbers that are
    *  less than `Number.MIN_SAFE_INTEGER` or greater than `Number.MAX_SAFE_INTEGER` will be automatically converted to `bigint`.
    * @param {boolean} [allowInvalidTails=true] Allow non-whitespace characters after the value
+   * @param {boolean} [allowInfinity=false] Allow numbers that overflow to positive or negative infinity
    */
   export interface DeserializeOptions{
     remainingDepth?: number;
     autoBigint?: boolean;
     allowInvalidTails?: boolean;
+    allowInfinity?: boolean;
   }
 
   export function tryDeserializeAny(value: string, options: DeserializeOptions = {}): Result<unknown, Error>{
@@ -70,6 +81,7 @@ export namespace Nuan5Json{
       options.remainingDepth,
       options.autoBigint,
       options.allowInvalidTails,
+      options.allowInfinity,
     );
     const valueResult = de.deserializeAny(ANY_VISITOR);
     if(!valueResult.ok) return valueResult;
@@ -89,6 +101,7 @@ export namespace Nuan5Json{
       options.remainingDepth,
       options.autoBigint,
       options.allowInvalidTails,
+      options.allowInfinity,
     );
     const valueResult = schema._deserialize(de);
     if(!valueResult.ok) return valueResult;

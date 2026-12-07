@@ -88,12 +88,14 @@ export class Nuan5JsonDeserializer extends Deserializer{
   protected remainingDepth: number;
   readonly autoBigint: boolean;
   readonly allowInvalidTails: boolean;
+  readonly allowInfinity: boolean;
 
   constructor(
     input: string,
     remainingDepth: number = 128,
     autoBigint: boolean = false,
     allowInvalidTails: boolean = true,
+    allowInfinity: boolean = false,
   ){
     super();
     this.input = input;
@@ -102,6 +104,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     this.remainingDepth = remainingDepth;
     this.autoBigint = autoBigint;
     this.allowInvalidTails = allowInvalidTails;
+    this.allowInfinity = allowInfinity;
   }
 
   override record(): Nuan5JsonDeserializerRecord{
@@ -351,10 +354,10 @@ export class Nuan5JsonDeserializer extends Deserializer{
   }
   parseNumber(positive: boolean, significand: number): Result<number, Error>{
     const c = this.peek();
-    if(c === null) return ok(positive ? significand : -significand);
+    if(c === null) return this.numberFromValue(positive ? significand : -significand);
     if(c === CHAR.Dot) return this.parseDecimal(positive, significand, 0);
     if(c === CHAR.e || c === CHAR.E) return this.parseExponent(positive, significand, 0);
-    return ok(positive ? significand : -significand);
+    return this.numberFromValue(positive ? significand : -significand);
   }
   parseDecimal(positive: boolean, significand: number, exponentBeforeDecimalPoint: number): Result<number, Error>{
     this.discard();
@@ -422,7 +425,13 @@ export class Nuan5JsonDeserializer extends Deserializer{
   }
   numberFromParts(positive: boolean, significand: number, exponent: number): Result<number, Error>{
     const value = significand * 10 ** exponent;
-    return ok(positive ? value : -value);
+    return this.numberFromValue(positive ? value : -value);
+  }
+  numberFromValue(value: number): Result<number, Error>{
+    if(!Number.isFinite(value) && !this.allowInfinity){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.NumberOutOfRange));
+    }
+    return ok(value);
   }
   parseBigint(positive: boolean): Result<bigint, Error>{
     const start = this.index;

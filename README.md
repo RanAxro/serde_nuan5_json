@@ -32,8 +32,6 @@
 * Definition: `s: unsigned int`  
   And: The maximum value of the SparseArray's keys `max`
 
-  In most cases, The value of the `s` in Infinity Nikki is `10`.
-
   if `max <= s`. `SparseArray A` will actually be serialized as `Array B`
 
   The value of `A[i]` will be filled into `B[i-1]`, and finally, the empty space in `B` will be filled with `null`.
@@ -49,7 +47,38 @@
   // B
   [null, "v2", "v3", null, null, "v6"]
   ```
+  > In most cases, The value of the `s` in Infinity Nikki is `10`.
+* If certain languages can indicate that an element of an `Array` does not exist, such as in `JavaScript` where the semantics of `undefined` indicates the absence of that element, then this rule should also be followed.
+
+  Definition: `r: unsigned int`  
+  And: 
+    - The valid length of the Array `len` (The length of the array after ignoring the invalid elements at the end of the array)
+    - The number of valid elements `a`
+
+  if `len > a * r`. `Array` will be serialized as `SparseArray`
+
+  > Note that this rule does not conflict with the previous one. When `max <= s`, the array will remain unchanged.
+
 * If there are some values that are `null` in `SparseArray`, it will never be serialized as `Array`.
+* For a JSON number whose value lies within the finite `IEEE 754 double-precision` range but whose significant digits exceed the precision a double can represent, the parser typically rounds it to the nearest representable double-precision value; values outside the finite range will overflow to `infinity`  
+  > The largest valid number is `1.7976931348623157e308` and the smallest is `-1.7976931348623157e308`.
+* Serialization of *invalid number* support. The behavior of serializing `NaN` and `Infinity` is determined by a configuration item. 
+  - Reject `NaN` and `Infinity`, and will return an error
+  - Serialize `NaN` and `Infinity` to `null`
+  - Serialize `NaN` and `Infinity` as literals `NaN`, `Infinity`, `-Infinity`
+  > The default behavior in Infinity Nikki is the first option *Reject NaN and Infinity*.
+
+  > It is worth noting that the serializer used by the Infinity Nikki has disabled the third option, but this does not affect the acceptance of `invalid number` during deserialization.
+* Deserialization of *invalid number* support. By using a switch configuration item, it is determined whether `invalid number` are allowed during deserialization.  
+**Invalid number include the following:**
+  - The plus sign `+` before a number, such as `+1206`
+  - Leading zeros in decimal numbers, such as `001206`
+  - Hexadecimal numbers, such as `0x4B6`, `0x78.6`, `0x25Bp1`
+  - `NaN`, including `(+)NaN` and `-NaN`
+  - `Infinity`, including `(+)Inf(inity)` and `-Inf(inity)`
+  - Does not distinguish between uppercase and lowercase letters, such as `inFINitY`
+  > The default value in Infinity Nikki is `false`.
+
 
 ## Implements
 

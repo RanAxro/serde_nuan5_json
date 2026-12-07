@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
-import { bigint, map, number, string } from "../src/core/schema/impl";
+import { bigint, date, map, number, regExp, string } from "../src/core/schema/impl";
+import { SerdeError, SerdeErrorCode } from "../src/core/error";
 import { Nuan5JsonSerdeErrorCode } from "../src/error";
 
 describe("deserialize", () => {
@@ -172,5 +173,56 @@ describe("deserialize", () => {
     expect(text).toBe('[null,"v2",null,null,null,"v6"]');
     expect(Nuan5Json.deserialize(text, schema)).toEqual(input);
     expect(Nuan5Json.deserialize("[null]", schema)).toEqual(new Map());
+  });
+
+  it("rejects number overflow by default", () => {
+    for(const input of ["1e400", "-1e400"]){
+      const anyResult = Nuan5Json.tryDeserializeAny(input);
+      const numberResult = Nuan5Json.tryDeserialize(input, number());
+
+      for(const result of [anyResult, numberResult]){
+        expect(result.ok).toBe(false);
+        if(!result.ok){
+          expect(result.error).toMatchObject({
+            code: Nuan5JsonSerdeErrorCode.NumberOutOfRange,
+          });
+        }
+      }
+    }
+  });
+
+  it("allows overflowing numbers when allowInfinity is enabled", () => {
+    expect(Nuan5Json.deserializeAny("1e400", { allowInfinity: true })).toBe(Infinity);
+    expect(Nuan5Json.deserializeAny("-1e400", { allowInfinity: true })).toBe(-Infinity);
+    expect(Nuan5Json.deserialize("1e400", number(), { allowInfinity: true })).toBe(
+      Infinity,
+    );
+  });
+
+  it("keeps autoBigint independent from the infinity range check", () => {
+    const input = "9".repeat(400);
+
+    expect(Nuan5Json.deserializeAny(input, { autoBigint: true })).toBe(
+      BigInt(input),
+    );
+  });
+
+  it("returns errors for invalid Date and RegExp values", () => {
+    const results = [
+      Nuan5Json.tryDeserialize('"not-a-date"', date()),
+      Nuan5Json.tryDeserialize("8640000000000001", date()),
+      Nuan5Json.tryDeserialize('"("', regExp()),
+      Nuan5Json.tryDeserialize('{"source":"a","flags":"z"}', regExp()),
+    ];
+
+    for(const result of results){
+      expect(result.ok).toBe(false);
+      if(!result.ok){
+        expect(result.error).toBeInstanceOf(SerdeError);
+        expect(result.error).toMatchObject({
+          code: SerdeErrorCode.UnexpectedValue,
+        });
+      }
+    }
   });
 });

@@ -1,5 +1,28 @@
-import { type Result, err, ok } from "../error";
+import { type Result, err, ok, SerdeError, SerdeErrorCode } from "../error";
 import { Deserializer, Visitor, type Deserialize, MapAccess, SeqAccess } from "./de";
+
+
+function checkDate(date: Date, input: number | string): Result<Date, Error>{
+  if(Number.isNaN(date.getTime())){
+    return err(SerdeError.code(
+      SerdeErrorCode.UnexpectedValue,
+      "Invalid Date: " + String(input),
+    ));
+  }
+  return ok(date);
+}
+
+function createRegExp(source: string, flags?: string): Result<RegExp, Error>{
+  try{
+    return ok(new RegExp(source, flags));
+  }catch(caught){
+    const message = caught instanceof Error ? caught.message : String(caught);
+    return err(SerdeError.code(
+      SerdeErrorCode.UnexpectedValue,
+      "Invalid RegExp: " + message,
+    ));
+  }
+}
 
 
 export class AnyVisitor extends Visitor<unknown>{
@@ -82,10 +105,10 @@ export class NoneVisitor extends Visitor<null>{
 }
 export class DateVisitor extends Visitor<Date>{
   override visitNumber(value: number): Result<Date, Error>{
-    return ok(new Date(value));
+    return checkDate(new Date(value), value);
   }
   override visitString(value: string): Result<Date, Error>{
-    return ok(new Date(value));
+    return checkDate(new Date(value), value);
   }
   override visitSeq(seq: SeqAccess): Result<Date, Error>{
     const array: number[] = [];
@@ -98,12 +121,15 @@ export class DateVisitor extends Visitor<Date>{
       array.push(element);
     }
     if(array[0] === undefined || array[1] === undefined) return super.visitSeq(seq);
-    return ok(new Date(array[0], array[1], array[2], array[3], array[4], array[5], array[6]));
+    return checkDate(
+      new Date(array[0], array[1], array[2], array[3], array[4], array[5], array[6]),
+      array.join(","),
+    );
   }
 }
 export class RegExpVisitor extends Visitor<RegExp>{
   override visitString(value: string): Result<RegExp, Error>{
-    return ok(new RegExp(value));
+    return createRegExp(value);
   }
   override visitSeq(seq: SeqAccess): Result<RegExp, Error>{
     const array: string[] = [];
@@ -116,7 +142,7 @@ export class RegExpVisitor extends Visitor<RegExp>{
       array.push(element);
     }
     if(array[0] === undefined) return super.visitSeq(seq);
-    return ok(new RegExp(array[0], array[1]));
+    return createRegExp(array[0], array[1]);
   }
   override visitMap(map: MapAccess): Result<RegExp, Error>{
     let source: string | undefined;
@@ -137,7 +163,7 @@ export class RegExpVisitor extends Visitor<RegExp>{
       }
     }
     if(source === undefined) return super.visitMap(map);
-    return ok(new RegExp(source, flags));
+    return createRegExp(source, flags);
   }
 }
 
