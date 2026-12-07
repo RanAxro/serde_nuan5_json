@@ -53,9 +53,9 @@
   Definition: `r: unsigned int`  
   And: 
     - The valid length of the Array `len` (The length of the array after ignoring the invalid elements at the end of the array)
-    - The number of valid elements `a`
+    - The number of valid elements `n`
 
-  if `len > a * r`. `Array` will be serialized as `SparseArray`
+  if `r > 0 && len > n * r`. `Array` will be serialized as `SparseArray`
 
   > Note that this rule does not conflict with the previous one. When `max <= s`, the array will remain unchanged.
 

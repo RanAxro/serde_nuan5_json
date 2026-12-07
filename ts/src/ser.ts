@@ -8,7 +8,7 @@ import {
   SerializerRecord,
   type Serialize,
 } from "./core/ser/ser";
-import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE, SERIALIZE_REGEXP } from "./core/ser/impl";
+import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE, SERIALIZE_NUMBER, SERIALIZE_REGEXP } from "./core/ser/impl";
 
 
 export enum NumericMapFeature{
@@ -30,17 +30,20 @@ export class Nuan5JsonSerializerRecord extends SerializerRecord{
 export class Nuan5JsonSerializer extends Serializer{
   output: string;
   readonly numericMapFeature: NumericMapFeature;
+  readonly sparseRatio: number;
   readonly sparseThreshold: number;
   readonly formatter: Formatter;
 
   constructor(
     formatter: Formatter,
     numericMapFeature: NumericMapFeature = NumericMapFeature.OnlySparseArray,
+    sparseRatio: number = 2,
     sparseThreshold: number = 10,
   ){
     super();
     this.output = "";
     this.numericMapFeature = numericMapFeature;
+    this.sparseRatio = sparseRatio;
     this.sparseThreshold = sparseThreshold;
     this.formatter = formatter;
   }
@@ -93,6 +96,9 @@ export class Nuan5JsonSerializer extends Serializer{
     if(!r1.ok) return err(r1.error);
     const serializeSeq = r1.data;
 
+    for(let i = 0; i < value.length; i++){
+      if(!serializeSeq.inspect(value[i])) break;
+    }
     for(let i = 0; i < value.length; i++){
       const r2 = serializeSeq.serializeElement(value[i], SERIALIZE_ANY);
       if(!r2.ok) return err(r2.error);
@@ -225,7 +231,6 @@ export class Nuan5JsonSerializer extends Serializer{
   }
   /* @inline */
   override serializeSeq(len: number): Result<SerializeSeq, Error>{
-    this.output = this.formatter.beginArray(this.output, len);
     return ok(new Nuan5JsonSerializeSeq(this, len));
   }
   /* @inline */
@@ -246,21 +251,84 @@ enum State{
 
 class Nuan5JsonSerializeSeq extends SerializeSeq{
   readonly ser: Nuan5JsonSerializer;
+  protected readonly sparseRatio: number;
+  protected readonly sparseThreshold: number;
   protected state: State;
   readonly len: number;
+
+  // # inspect stream's state
+  // The index of the last valid element
+  protected lastValidElement: number = 0;
+  // The number of invalid elements at the end of the array
+  protected tailInvalidElementNum: number = 0;
+  // The number of valid elements in the array
+  protected validElementNum: number = 0;
+  protected asSparseArray: boolean = false;
+
+  protected serializeSparseArray: Nuan5JsonSerializeMap | undefined;
+  protected currentKey = 0;
 
   constructor(ser: Nuan5JsonSerializer, len: number){
     super();
     this.ser = ser;
+    this.sparseRatio = ser.sparseRatio;
+    this.sparseThreshold = ser.sparseThreshold;
     this.state = State.First;
     this.len = len;
   }
 
-  override inspect(_element: unknown): boolean{
-    return false;
+  override inspect(element: unknown): boolean{
+    if(this.ser.numericMapFeature === NumericMapFeature.None) return false;
+    if(this.sparseRatio === 0) return false;
+    if(this.len <= this.sparseThreshold) return false;
+
+    if(element === undefined){
+      this.tailInvalidElementNum++;
+    }else{
+      this.lastValidElement += this.tailInvalidElementNum;
+      this.tailInvalidElementNum = 0;
+      this.validElementNum++;
+    }
+
+    this.asSparseArray = this.lastValidElement > this.validElementNum * this.sparseRatio;
+
+    return true;
   }
 
-  override serializeElement<T>(element: T, serializeElement: Serialize<T>): Result<void, Error>{
+  protected serializeSparseArrayElement<T>(element: T, serializeElement: Serialize<T>): Result<void, Error>{
+    this.currentKey++;
+    
+    if(element === undefined){
+      return ok(void 0);
+    }
+
+    if(this.serializeSparseArray === undefined){
+      this.serializeSparseArray = new Nuan5JsonSerializeMap(this.ser, this.lastValidElement + 1);
+      // Make sure that within the Nuan5JsonSerializeMap
+      // `mapKind` is changed to `MapKind.NumericMap` because of key `this.lastValidElement + 1`
+      // `toSeq` is changed to `false` because of value `null`
+      this.serializeSparseArray.inspect(this.lastValidElement + 1, null);
+    }
+
+    const r1 = this.serializeSparseArray.serializeEntry(
+      this.currentKey, SERIALIZE_NUMBER,
+      element, serializeElement,
+    );
+    if(!r1.ok) return err(r1.error);
+
+    return ok(void 0);
+  }
+
+  protected endSparseArray(): Result<void, Error>{
+    this.serializeSparseArray ??= new Nuan5JsonSerializeMap(this.ser, 0);
+    return this.serializeSparseArray.end();
+  }
+
+  protected serializeArrayElement<T>(element: T, serializeElement: Serialize<T>): Result<void, Error>{
+    if(this.state == State.First){
+      this.ser.output = this.ser.formatter.beginArray(this.ser.output, this.len);
+    }
+
     this.ser.output = this.ser.formatter.beginArrayValue(this.ser.output, this.state == State.First);
     const r1 = serializeElement(this.ser, element);
     if(!r1.ok) return err(r1.error);
@@ -270,9 +338,25 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
     return ok(void 0);
   }
 
-  override end(): Result<void, Error>{
+  protected endArray(): Result<void, Error>{
     this.ser.output = this.ser.formatter.endArray(this.ser.output, this.len);
     return ok(void 0);
+  }
+
+  override serializeElement<T>(element: T, serializeElement: Serialize<T>): Result<void, Error>{
+    if(this.asSparseArray){
+      return this.serializeSparseArrayElement(element, serializeElement);
+    }else{
+      return this.serializeArrayElement(element, serializeElement);
+    }
+  }
+
+  override end(): Result<void, Error>{
+    if(this.asSparseArray){
+      return this.endSparseArray();
+    }else{
+      return this.endArray();
+    }
   }
 }
 

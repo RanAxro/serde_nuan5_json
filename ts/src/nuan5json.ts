@@ -4,6 +4,7 @@ import { ANY_VISITOR } from "./core/de/impl";
 import type { Schema } from "./core/schema/schema";
 import { err, ok, unwarp, type Result } from "./core/error";
 import { detectCircularReferences as detectCircularReferencesUtil } from "./utils/detect_circular_references";
+import { assert } from "./utils/assert";
 
 
 export namespace Nuan5Json{
@@ -13,6 +14,8 @@ export namespace Nuan5Json{
    * @param {boolean} [pretty=false] Serialize as pretty JSON
    * @param {string} [indent="  "] If the used indentation is serialized as pretty JSON
    * @param {NumericMapFeature} [numericMapFeature=NumericMapFeature.OnlySparseArray] 
+   * @param {number} [sparseRatio=2] if `Array's valid length` > `The number of valid elements` * `sparseRatio`
+   *  it will be serialized as an `SparseArray`.
    * @param {number} [sparseThreshold=10] When the maximum key value of NumericMap is less than or equal to sparseThreshold,
    *  it will be serialized as an array.
    */
@@ -20,6 +23,7 @@ export namespace Nuan5Json{
     pretty?: boolean;
     indent?: string;
     numericMapFeature?: NumericMapFeature;
+    sparseRatio?: number;
     sparseThreshold?: number;
   }
 
@@ -27,7 +31,7 @@ export namespace Nuan5Json{
     const formatter = options.pretty
       ? new PrettyFormatter(options.indent ?? "  ")
       : COMPACTFORMATTER;
-    const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseThreshold);
+    const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseRatio, options.sparseThreshold);
     const r1 = serializer.serializeAny(value);
     if(!r1.ok) return err(r1.error);
 
@@ -42,7 +46,7 @@ export namespace Nuan5Json{
     const formatter = options.pretty
       ? new PrettyFormatter(options.indent ?? "  ")
       : COMPACTFORMATTER;
-    const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseThreshold);
+    const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseRatio, options.sparseThreshold);
     const r1 = schema._serialize(serializer, value);
     if(!r1.ok) return err(r1.error);
 

@@ -64,6 +64,20 @@ describe("serialize", () => {
     expect(Nuan5Json.serializeAny(input)).toBe('{"hp":100,"mp":50}');
   });
 
+  it("serialize Array as SpraseArray", () => {
+    const input = new Array(100);
+    input[0] = "v1";
+    input[50] = "v51";
+
+    expect(Nuan5Json.serializeAny(input)).toBe('[:1:"v1",51:"v51"]');
+  });
+
+  it("serialize Array", () => {
+    const input = new Array(100).fill("v");
+
+    expect(Nuan5Json.serializeAny(input)).toBe(JSON.stringify(input));
+  });
+
   it("pretty-prints with a configurable indentation", () => {
     expect(Nuan5Json.serializeAny([1, 2], { pretty: true, indent: "\t" })).toBe("[\n\t1,\n\t2\n]");
   });
