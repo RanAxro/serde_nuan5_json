@@ -98,6 +98,91 @@ describe("deserialize", () => {
     }
   });
 
+  it("rejects decimal numbers with leading zeros", () => {
+    for (const input of ["00", "01", "001206", "00.1", "000e1", "-01"]){
+      const anyResult = Nuan5Json.tryDeserializeAny(input);
+      const numberResult = Nuan5Json.tryDeserialize(input, number());
+
+      for(const result of [anyResult, numberResult]){
+        expect(result.ok).toBe(false);
+        if(!result.ok){
+          expect(result.error).toMatchObject({
+            code: Nuan5JsonSerdeErrorCode.InvalidNumber,
+          });
+        }
+      }
+    }
+
+    expect(Nuan5Json.deserializeAny("0")).toBe(0);
+    expect(Nuan5Json.deserializeAny("0.1")).toBe(0.1);
+    expect(Nuan5Json.deserializeAny("0e1")).toBe(0);
+  });
+
+  it("allows invalid number syntax when configured", () => {
+    const options = { allowInvalidNumber: true, allowInvalidTails: false };
+    const cases: Array<[string, number]> = [
+      ["+1206", 1206],
+      ["001206", 1206],
+      ["0x4B6", 1206],
+      ["0x78.6", 120.375],
+      ["0x25Bp1", 1206],
+      ["0x3ACP-3", 117.5],
+      ["NaN", NaN],
+      ["+NaN", NaN],
+      ["-NaN", NaN],
+      ["nan", NaN],
+      ["Infinity", Infinity],
+      ["+Inf", Infinity],
+      ["-Infinity", -Infinity],
+      ["inFINitY", Infinity],
+    ];
+
+    for (const [input, expected] of cases) {
+      const anyResult = Nuan5Json.deserializeAny(input, options);
+      const numberResult = Nuan5Json.deserialize(input, number(), options);
+
+      if (Number.isNaN(expected)) {
+        expect(anyResult).toBeNaN();
+        expect(numberResult).toBeNaN();
+      } else {
+        expect(anyResult).toBe(expected);
+        expect(numberResult).toBe(expected);
+      }
+    }
+
+    expect(
+      Nuan5Json.deserializeAny("[+1,001,0x4B6,NaN,Infinity,-Inf]", options),
+    ).toEqual([1, 1, 1206, NaN, Infinity, -Infinity]);
+    expect(
+      Nuan5Json.deserialize(
+        '{"+1":"a","0x2":"b","NaN":"c","-Inf":"d"}',
+        map(number(), string()),
+        options,
+      ),
+    ).toEqual(new Map<number, string>([
+      [1, "a"],
+      [2, "b"],
+      [NaN, "c"],
+      [-Infinity, "d"],
+    ]));
+  });
+
+  it("rejects invalid number syntax by default", () => {
+    for (const input of ["+1206", "001206", "0x4B6", "NaN", "Infinity"]){
+      const anyResult = Nuan5Json.tryDeserializeAny(input, { allowInvalidTails: false });
+      const numberResult = Nuan5Json.tryDeserialize(input, number(), { allowInvalidTails: false });
+
+      for (const result of [anyResult, numberResult]){
+        expect(result.ok).toBe(false);
+        if(!result.ok){
+          expect(result.error).toMatchObject({
+            code: Nuan5JsonSerdeErrorCode.InvalidNumber,
+          });
+        }
+      }
+    }
+  });
+
   it("decodes escaped strings and unicode surrogate pairs", () => {
     const input = '"line\\nquote\\"slash\\\\solidus\\/\\u4e2d\\uD83D\\uDE00"';
 

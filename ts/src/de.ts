@@ -31,16 +31,28 @@ const CHAR = {
   Num8: 0x38,             // "8"
   Num9: 0x39,             // "9"
   A: 0x41,                // "A"
+  B: 0x42,                // "B"
+  C: 0x43,                // "C"
+  D: 0x44,                // "D"
   E: 0x45,                // "E"
   F: 0x46,                // "F"
+  I: 0x49,                // "I"
+  N: 0x4E,                // "N"
+  P: 0x50,                // "P"
+  X: 0x58,                // "X"
   a: 0x61,                // "a"
   b: 0x62,                // "b"
+  c: 0x63,                // "c"
+  d: 0x64,                // "d"
   e: 0x65,                // "e"
   f: 0x66,                // "f"
+  i: 0x69,                // "i"
   n: 0x6E,                // "n"
+  p: 0x70,                // "p"
   r: 0x72,                // "r"
   t: 0x74,                // "t"
   u: 0x75,                // "u"
+  x: 0x78,                // "x"
   OpenBracket: 0x5B,      // "["
   OpenBrace: 0x7B,        // "{"
   CloseBracket: 0x5D,     // "]"
@@ -76,6 +88,33 @@ IS_DECIMAL_NUMBER_CHAR[CHAR.E] = 1;
 IS_DECIMAL_NUMBER_CHAR[CHAR.Hypen] = 1;
 IS_DECIMAL_NUMBER_CHAR[CHAR.Plus] = 1;
 
+const HEX_DIGIT_VALUE = new Uint8Array(128);
+HEX_DIGIT_VALUE.fill(0xFF);
+HEX_DIGIT_VALUE[CHAR.Num0] = 0;
+HEX_DIGIT_VALUE[CHAR.Num1] = 1;
+HEX_DIGIT_VALUE[CHAR.Num2] = 2;
+HEX_DIGIT_VALUE[CHAR.Num3] = 3;
+HEX_DIGIT_VALUE[CHAR.Num4] = 4;
+HEX_DIGIT_VALUE[CHAR.Num5] = 5;
+HEX_DIGIT_VALUE[CHAR.Num6] = 6;
+HEX_DIGIT_VALUE[CHAR.Num7] = 7;
+HEX_DIGIT_VALUE[CHAR.Num8] = 8;
+HEX_DIGIT_VALUE[CHAR.Num9] = 9;
+HEX_DIGIT_VALUE[CHAR.A] = 10;
+HEX_DIGIT_VALUE[CHAR.B] = 11;
+HEX_DIGIT_VALUE[CHAR.C] = 12;
+HEX_DIGIT_VALUE[CHAR.D] = 13;
+HEX_DIGIT_VALUE[CHAR.E] = 14;
+HEX_DIGIT_VALUE[CHAR.F] = 15;
+HEX_DIGIT_VALUE[CHAR.a] = 10;
+HEX_DIGIT_VALUE[CHAR.b] = 11;
+HEX_DIGIT_VALUE[CHAR.c] = 12;
+HEX_DIGIT_VALUE[CHAR.d] = 13;
+HEX_DIGIT_VALUE[CHAR.e] = 14;
+HEX_DIGIT_VALUE[CHAR.f] = 15;
+
+const HEX_SIGNIFICAND_LIMIT = 2 ** 49;
+
 const MAX_SAFE_INTEGER_TEXT = Number.MAX_SAFE_INTEGER.toString();
 
 
@@ -97,6 +136,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
   readonly autoBigint: boolean;
   readonly allowInvalidTails: boolean;
   readonly allowInfinity: boolean;
+  readonly allowInvalidNumber: boolean;
 
   constructor(
     input: string,
@@ -104,6 +144,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     autoBigint: boolean = false,
     allowInvalidTails: boolean = true,
     allowInfinity: boolean = false,
+    allowInvalidNumber: boolean = false,
   ){
     super();
     this.input = input;
@@ -113,6 +154,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     this.autoBigint = autoBigint;
     this.allowInvalidTails = allowInvalidTails;
     this.allowInfinity = allowInfinity;
+    this.allowInvalidNumber = allowInvalidNumber;
   }
 
   override record(): Nuan5JsonDeserializerRecord{
@@ -309,6 +351,17 @@ export class Nuan5JsonDeserializer extends Deserializer{
     }
     return ok(void 0);
   }
+  /* @inline */
+  parseIdentIgnoreCase(ident: string): Result<void, Error>{
+    for(const ch of ident){
+      const expected = ch.codePointAt(0)! | 0x20;
+      const next = this.next();
+      if(next === null || (next | 0x20) !== expected){
+        return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
+    }
+    return ok(void 0);
+  }
 
   // parse number
   isIntegerOutsideSafeRange(): boolean{
@@ -327,13 +380,38 @@ export class Nuan5JsonDeserializer extends Deserializer{
     return integer.length > MAX_SAFE_INTEGER_TEXT.length
       || (integer.length === MAX_SAFE_INTEGER_TEXT.length && integer > MAX_SAFE_INTEGER_TEXT);
   }
-  parseAnyNumber(positive: boolean): Result<number | bigint, Error>{
+  parseNumberOrBigint(positive: boolean): Result<number | bigint, Error>{
     if(this.autoBigint && this.isIntegerOutsideSafeRange()){
       return this.parseBigint(positive);
     }
-    return this.parseNumber(positive);
+    return this.parseNumberOrInvalidNumber(positive);
+  }
+  parseNumberOrInvalidNumber(positive: boolean): Result<number, Error>{
+    if(!this.allowInvalidNumber && this.isInvalidNumberStart()){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+    return this.allowInvalidNumber
+      ? this.parseInvalidNumber(positive)
+      : this.parseNumber(positive);
   }
   parseNumber(positive: boolean): Result<number, Error>{
+    return this.parseDecimalNumber(positive, false);
+  }
+  parseInvalidNumber(positive: boolean): Result<number, Error>{
+    const c = this.peek();
+    if(c === CHAR.N || c === CHAR.n){
+      return this.parseNaN();
+    }
+    if(c === CHAR.I || c === CHAR.i){
+      return this.parseInfinity(positive);
+    }
+    const cc = this.input.charCodeAt(this.index + 1);
+    if(c === CHAR.Num0 && (cc === CHAR.x || cc === CHAR.X)){
+      return this.parseHexadecimalNumber(positive);
+    }
+    return this.parseDecimalNumber(positive, true);
+  }
+  parseDecimalNumber(positive: boolean, allowLeadingZero: boolean): Result<number, Error>{
     const start = this.index;
 
     for(;;){
@@ -351,7 +429,12 @@ export class Nuan5JsonDeserializer extends Deserializer{
     }
 
     const text = this.input.slice(start, this.index);
-    if(text[0] === "-" || text[0] === "+"){
+    const c = text.charCodeAt(0);
+    const cc = text.charCodeAt(1);
+    if(c === CHAR.Hypen || c === CHAR.Plus){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+    if(!allowLeadingZero && c === CHAR.Num0 && IS_DIGIT_CHAR[cc]){
       return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
     }
 
@@ -360,6 +443,133 @@ export class Nuan5JsonDeserializer extends Deserializer{
       return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
     }
     return this.numberFromValue(positive ? value : -value);
+  }
+  isInvalidNumberStart(): boolean{
+    const c = this.peek();
+    if(c === CHAR.Plus || c === CHAR.N || c === CHAR.I || c === CHAR.i){
+      return true;
+    }
+    const cc = this.input.charCodeAt(this.index + 1);
+    if(c === CHAR.n){
+      return cc === CHAR.A || cc === CHAR.a;
+    }
+    return c === CHAR.Num0 && (cc === CHAR.x || cc === CHAR.X);
+  }
+  parseNaN(): Result<number, Error>{
+    const result = this.parseIdentIgnoreCase("NaN");
+    if(!result.ok) return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    return ok(NaN);
+  }
+  parseInfinity(positive: boolean): Result<number, Error>{
+    const inf = this.parseIdentIgnoreCase("Inf");
+    if(!inf.ok) return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+
+    const c = this.peek();
+    if(c === CHAR.i || c === CHAR.I){
+      const inity = this.parseIdentIgnoreCase("inity");
+      if(!inity.ok) return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+    return ok(positive ? Infinity : -Infinity);
+  }
+  parseHexadecimalNumber(positive: boolean): Result<number, Error>{
+    const prefixZero = this.expectNext();
+    if(!prefixZero.ok) return err(prefixZero.error);
+    if(prefixZero.data !== CHAR.Num0){
+      return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+
+    const prefixX = this.expectNext();
+    if(!prefixX.ok) return err(prefixX.error);
+    if(prefixX.data !== CHAR.x && prefixX.data !== CHAR.X){
+      return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+
+    let significand = 0;
+    let binaryExponent = 0;
+    let sawDigit = false;
+
+    for(;;){
+      const c = this.peek();
+      if(c === null || c >= 128) break;
+      const digit = HEX_DIGIT_VALUE[c]!;
+      if(digit === 0xFF) break;
+
+      sawDigit = true;
+      if(significand < HEX_SIGNIFICAND_LIMIT){
+        significand = significand * 16 + digit;
+      }else{
+        binaryExponent += 4;
+      }
+      this.discard();
+    }
+
+    if(this.peek() === CHAR.Dot){
+      this.discard();
+
+      for(;;){
+        const c = this.peek();
+        if(c === null || c >= 128) break;
+        const digit = HEX_DIGIT_VALUE[c]!;
+        if(digit === 0xFF) break;
+
+        sawDigit = true;
+        if(significand < HEX_SIGNIFICAND_LIMIT){
+          significand = significand * 16 + digit;
+          binaryExponent -= 4;
+        }
+        this.discard();
+      }
+    }
+
+    if(!sawDigit){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+
+    const p = this.peek();
+    if(p === CHAR.p || p === CHAR.P){
+      this.discard();
+
+      let positiveExponent = true;
+      const sign = this.peek();
+      if(sign === CHAR.Plus){
+        this.discard();
+      }else if(sign === CHAR.Hypen){
+        this.discard();
+        positiveExponent = false;
+      }
+
+      const c = this.peek();
+      if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
+
+      let exponent = 0;
+      for(;;){
+        const digitChar = this.peek();
+        if(digitChar === null || digitChar >= 128 || !IS_DIGIT_CHAR[digitChar]) break;
+        exponent = exponent * 10 + digitChar - CHAR.Num0;
+        this.discard();
+      }
+      binaryExponent += positiveExponent ? exponent : -exponent;
+    }
+
+    const value = this.scaleByPowerOfTwo(significand, binaryExponent);
+    return this.numberFromValue(positive ? value : -value);
+  }
+  scaleByPowerOfTwo(value: number, exponent: number): number{
+    if(value === 0) return 0;
+    if(exponent === Infinity || exponent > 1100) return Infinity;
+    if(exponent === -Infinity || exponent < -1200) return 0;
+
+    while(exponent > 1023){
+      value *= 2 ** 1023;
+      exponent -= 1023;
+    }
+    while(exponent < -1022){
+      value *= 2 ** -1022;
+      exponent += 1022;
+    }
+    return value * 2 ** exponent;
   }
   numberFromValue(value: number): Result<number, Error>{
     if(!Number.isFinite(value) && !this.allowInfinity){
@@ -573,6 +783,15 @@ export class Nuan5JsonDeserializer extends Deserializer{
     const c = this.parseWhitespace();
 
     if(c === null) return err(this.peekError(Nuan5JsonSerdeErrorCode.ExpectedSomeValue));
+    if(this.isInvalidNumberStart()){
+      if(!this.allowInvalidNumber){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
+      if(c === CHAR.Plus) this.discard();
+      const r1 = this.parseInvalidNumber(true);
+      if(!r1.ok) return err(r1.error);
+      return visitor.visitNumber(r1.data);
+    }
     if(c === CHAR.n){
       this.discard();
       const r1 = this.parseIdent("ull");
@@ -596,14 +815,14 @@ export class Nuan5JsonDeserializer extends Deserializer{
     }
     if(c === CHAR.Hypen){
       this.discard();
-      const r1 = this.parseAnyNumber(false);
+      const r1 = this.parseNumberOrBigint(false);
       if(!r1.ok) return err(r1.error);
       return typeof r1.data === "bigint"
         ? visitor.visitBigint(r1.data)
         : visitor.visitNumber(r1.data);
     }
     if(c < 128 && IS_DIGIT_CHAR[c]){
-      const r1 = this.parseAnyNumber(true);
+      const r1 = this.parseNumberOrBigint(true);
       if(!r1.ok) return err(r1.error);
       return typeof r1.data === "bigint"
         ? visitor.visitBigint(r1.data)
@@ -685,13 +904,30 @@ export class Nuan5JsonDeserializer extends Deserializer{
 
     if(c === CHAR.Hypen){
       this.discard();
-      const r2 = this.parseNumber(false);
+      const r2 = this.parseNumberOrInvalidNumber(false);
       if(!r2.ok) return err(r2.error);
 
       return visitor.visitNumber(r2.data);
     }
+    if(c === CHAR.Plus){
+      if(!this.allowInvalidNumber){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
+      this.discard();
+      const r2 = this.parseInvalidNumber(true);
+      if(!r2.ok) return err(r2.error);
+      return visitor.visitNumber(r2.data);
+    }
+    if(this.isInvalidNumberStart()){
+      if(!this.allowInvalidNumber){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
+      const r2 = this.parseInvalidNumber(true);
+      if(!r2.ok) return err(r2.error);
+      return visitor.visitNumber(r2.data);
+    }
     if(c < 128 && IS_DIGIT_CHAR[c]){
-      const r2 = this.parseNumber(true);
+      const r2 = this.parseNumberOrInvalidNumber(true);
       if(!r2.ok) return err(r2.error);
 
       return visitor.visitNumber(r2.data);
@@ -898,7 +1134,15 @@ export class MapKeyDeserializer extends Deserializer{
   override deserializeNumber<T>(visitor: Visitor<T>): Result<T, Error>{
     this.de.discard();
     const c = this.de.peek();
-    if(c === null || c >= 128 || (c !== CHAR.Hypen && !IS_DIGIT_CHAR[c])){
+    if(c === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedNumericKey));
+    if(
+      c >= 128
+      || (
+        c !== CHAR.Hypen
+        && !IS_DIGIT_CHAR[c]
+        && !(this.de.allowInvalidNumber && this.de.isInvalidNumberStart())
+      )
+    ){
       return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedNumericKey));
     }
     
@@ -1073,7 +1317,13 @@ export class Nuan5JsonMapAccess extends MapAccess{
           if(cc === CHAR.CloseBrace) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
           return err(this.de.peekError(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
         case TableKind.NumericMap:
-          if(cc === CHAR.Hypen || (cc < 128 && IS_DIGIT_CHAR[cc])) return deserializeKey(this.de);
+          if(
+            cc === CHAR.Hypen
+            || (cc < 128 && IS_DIGIT_CHAR[cc])
+            || (this.de.allowInvalidNumber && this.de.isInvalidNumberStart())
+          ){
+            return deserializeKey(this.de);
+          }
           if(cc === CHAR.CloseBracket) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
           return err(this.de.peekError(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
       }

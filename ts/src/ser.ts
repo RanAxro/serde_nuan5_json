@@ -11,6 +11,12 @@ import {
 import { SERIALIZE_ANY, SERIALIZE_DATE, SERIALIZE_NONE, SERIALIZE_NUMBER, SERIALIZE_REGEXP } from "./core/ser/impl";
 
 
+export enum InvalidNumberFeature{
+  Deny,
+  AsNull,
+  AsLiteral,
+}
+
 export enum NumericMapFeature{
   None,
   OnlySparseArray,
@@ -32,6 +38,7 @@ export class Nuan5JsonSerializer extends Serializer{
   readonly numericMapFeature: NumericMapFeature;
   readonly sparseRatio: number;
   readonly sparseThreshold: number;
+  readonly invalidNumberFeature: InvalidNumberFeature;
   readonly formatter: Formatter;
 
   constructor(
@@ -39,12 +46,14 @@ export class Nuan5JsonSerializer extends Serializer{
     numericMapFeature: NumericMapFeature = NumericMapFeature.OnlySparseArray,
     sparseRatio: number = 2,
     sparseThreshold: number = 10,
+    invalidNumberFeature: InvalidNumberFeature = InvalidNumberFeature.AsNull,
   ){
     super();
     this.output = "";
     this.numericMapFeature = numericMapFeature;
     this.sparseRatio = sparseRatio;
     this.sparseThreshold = sparseThreshold;
+    this.invalidNumberFeature = invalidNumberFeature;
     this.formatter = formatter;
   }
 
@@ -204,10 +213,19 @@ export class Nuan5JsonSerializer extends Serializer{
   override serializeNumber(value: number): Result<void, Error>{
     if(Number.isFinite(value)){
       this.output = this.formatter.writeNumber(this.output, value);
-    }else{
-      this.output = this.formatter.writeNull(this.output);
+      return ok(void 0);
     }
-    return ok(void 0);
+
+    switch(this.invalidNumberFeature){
+      case InvalidNumberFeature.Deny:
+        return err(Nuan5JsonSerdeError.code(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      case InvalidNumberFeature.AsNull:
+        this.output = this.formatter.writeNull(this.output);
+        return ok(void 0);
+      case InvalidNumberFeature.AsLiteral:
+        this.output = this.formatter.writeNumber(this.output, value);
+        return ok(void 0);
+    }
   }
   /* @inline */
   override serializeBigint(value: bigint): Result<void, Error>{

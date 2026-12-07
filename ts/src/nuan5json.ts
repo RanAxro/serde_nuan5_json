@@ -1,4 +1,10 @@
-import { NumericMapFeature, PrettyFormatter, CompactFormatter, Nuan5JsonSerializer } from "./ser";
+import {
+  CompactFormatter,
+  InvalidNumberFeature,
+  NumericMapFeature,
+  Nuan5JsonSerializer,
+  PrettyFormatter,
+} from "./ser";
 import { Nuan5JsonDeserializer } from "./de";
 import { ANY_VISITOR } from "./core/de/impl";
 import type { Schema } from "./core/schema/schema";
@@ -18,6 +24,8 @@ export namespace Nuan5Json{
    *  it will be serialized as an `SparseArray`.
    * @param {number} [sparseThreshold=10] When the maximum key value of NumericMap is less than or equal to sparseThreshold,
    *  it will be serialized as an array.
+   * @param {InvalidNumberFeature} [invalidNumberFeature=InvalidNumberFeature.AsNull]
+   *  How to serialize NaN and Infinity.
    */
   export interface SerializeOptions{
     pretty?: boolean;
@@ -25,13 +33,20 @@ export namespace Nuan5Json{
     numericMapFeature?: NumericMapFeature;
     sparseRatio?: number;
     sparseThreshold?: number;
+    invalidNumberFeature?: InvalidNumberFeature;
   }
 
   export function trySerializeAny(value: unknown, options: SerializeOptions = {}): Result<string, Error>{
     const formatter = options.pretty
       ? new PrettyFormatter(options.indent ?? "  ")
       : COMPACTFORMATTER;
-    const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseRatio, options.sparseThreshold);
+    const serializer = new Nuan5JsonSerializer(
+      formatter,
+      options.numericMapFeature,
+      options.sparseRatio,
+      options.sparseThreshold,
+      options.invalidNumberFeature,
+    );
     const r1 = serializer.serializeAny(value);
     if(!r1.ok) return err(r1.error);
 
@@ -46,7 +61,13 @@ export namespace Nuan5Json{
     const formatter = options.pretty
       ? new PrettyFormatter(options.indent ?? "  ")
       : COMPACTFORMATTER;
-    const serializer = new Nuan5JsonSerializer(formatter, options.numericMapFeature, options.sparseRatio, options.sparseThreshold);
+    const serializer = new Nuan5JsonSerializer(
+      formatter,
+      options.numericMapFeature,
+      options.sparseRatio,
+      options.sparseThreshold,
+      options.invalidNumberFeature,
+    );
     const r1 = schema._serialize(serializer, value);
     if(!r1.ok) return err(r1.error);
 
@@ -71,12 +92,15 @@ export namespace Nuan5Json{
    *  less than `Number.MIN_SAFE_INTEGER` or greater than `Number.MAX_SAFE_INTEGER` will be automatically converted to `bigint`.
    * @param {boolean} [allowInvalidTails=true] Allow non-whitespace characters after the value
    * @param {boolean} [allowInfinity=false] Allow numbers that overflow to positive or negative infinity
+   * @param {boolean} [allowInvalidNumber=false] Allow invalid number syntax such as leading zeros,
+   *  hexadecimal numbers, NaN, and Infinity
    */
   export interface DeserializeOptions{
     remainingDepth?: number;
     autoBigint?: boolean;
     allowInvalidTails?: boolean;
     allowInfinity?: boolean;
+    allowInvalidNumber?: boolean;
   }
 
   export function tryDeserializeAny(value: string, options: DeserializeOptions = {}): Result<unknown, Error>{
@@ -86,6 +110,7 @@ export namespace Nuan5Json{
       options.autoBigint,
       options.allowInvalidTails,
       options.allowInfinity,
+      options.allowInvalidNumber,
     );
     const valueResult = de.deserializeAny(ANY_VISITOR);
     if(!valueResult.ok) return valueResult;
@@ -106,6 +131,7 @@ export namespace Nuan5Json{
       options.autoBigint,
       options.allowInvalidTails,
       options.allowInfinity,
+      options.allowInvalidNumber,
     );
     const valueResult = schema._deserialize(de);
     if(!valueResult.ok) return valueResult;

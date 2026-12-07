@@ -1,4 +1,5 @@
 export {
+  InvalidNumberFeature,
   NumericMapFeature,
   Nuan5JsonSerializer,
   MapKind,

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode } from "../src/error";
-import { regExp } from "../src/core/schema/impl";
-import { Nuan5JsonSerializer, PrettyFormatter } from "../src/ser";
+import { number, regExp } from "../src/core/schema/impl";
+import { InvalidNumberFeature, Nuan5JsonSerializer, PrettyFormatter } from "../src/ser";
 
 describe("serialize", () => {
   it.each([
@@ -13,10 +13,46 @@ describe("serialize", () => {
     { name: "string", input: "hello", expected: '"hello"' },
     { name: "null", input: null, expected: "null" },
     { name: "undefined", input: undefined, expected: "null" },
-    { name: "non-finite number", input: Number.NaN, expected: "null" },
     { name: "array", input: [1, "two", false, null], expected: '[1,"two",false,null]' },
   ])("serializes $name", ({ input, expected }) => {
     expect(Nuan5Json.serializeAny(input)).toBe(expected);
+  });
+
+  it("rejects NaN and Infinity by default", () => {
+    for (const value of [NaN, Infinity, -Infinity]) {
+      const result = Nuan5Json.trySerializeAny(value);
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toMatchObject({
+          code: Nuan5JsonSerdeErrorCode.InvalidNumber,
+        });
+      }
+    }
+  });
+
+  it("serializes NaN and Infinity as null when configured", () => {
+    expect(
+      Nuan5Json.serializeAny([NaN, Infinity, -Infinity], {
+        invalidNumberFeature: InvalidNumberFeature.AsNull,
+      }),
+    ).toBe("[null,null,null]");
+  });
+
+  it("serializes NaN and Infinity as literals when configured", () => {
+    const options = { invalidNumberFeature: InvalidNumberFeature.AsLiteral };
+    const output = Nuan5Json.serializeAny(
+      { nan: NaN, positive: Infinity, negative: -Infinity },
+      options,
+    );
+
+    expect(output).toBe('{"nan":NaN,"positive":Infinity,"negative":-Infinity}');
+    expect(Nuan5Json.serialize(NaN, number(), options)).toBe("NaN");
+    expect(Nuan5Json.deserializeAny(output, { allowInvalidNumber: true })).toEqual({
+      nan: NaN,
+      positive: Infinity,
+      negative: -Infinity,
+    });
   });
 
   it("serializes a positive-integer Map as an NumericMap with numeric keys", () => {
