@@ -68,6 +68,14 @@ IS_DIGIT_CHAR[CHAR.Num7] = 1;
 IS_DIGIT_CHAR[CHAR.Num8] = 1;
 IS_DIGIT_CHAR[CHAR.Num9] = 1;
 
+const IS_DECIMAL_NUMBER_CHAR = new Uint8Array(128);
+IS_DECIMAL_NUMBER_CHAR.set(IS_DIGIT_CHAR);
+IS_DECIMAL_NUMBER_CHAR[CHAR.Dot] = 1;
+IS_DECIMAL_NUMBER_CHAR[CHAR.e] = 1;
+IS_DECIMAL_NUMBER_CHAR[CHAR.E] = 1;
+IS_DECIMAL_NUMBER_CHAR[CHAR.Hypen] = 1;
+IS_DECIMAL_NUMBER_CHAR[CHAR.Plus] = 1;
+
 const MAX_SAFE_INTEGER_TEXT = Number.MAX_SAFE_INTEGER.toString();
 
 
@@ -184,14 +192,14 @@ export class Nuan5JsonDeserializer extends Deserializer{
     }
     if(c === CHAR.Hypen){
       this.discard();
-      const r2 = this.parseInteger(false);
+      const r2 = this.parseNumber(false);
       if(!r2.ok) return r2.error;
 
       const position = this.peekPosition();
       return Nuan5JsonSerdeError.invalidType(expected, Nuan5JsonSerdeType.Number, position.column, position.line);
     }
     if(c < 128 && IS_DIGIT_CHAR[c]){
-      const r2 = this.parseInteger(true);
+      const r2 = this.parseNumber(true);
       if(!r2.ok) return r2.error;
 
       const position = this.peekPosition();
@@ -323,108 +331,34 @@ export class Nuan5JsonDeserializer extends Deserializer{
     if(this.autoBigint && this.isIntegerOutsideSafeRange()){
       return this.parseBigint(positive);
     }
-    return this.parseInteger(positive);
+    return this.parseNumber(positive);
   }
-  parseInteger(positive: boolean): Result<number, Error>{
-    const r1 = this.expectNext();
-    if(!r1.ok) return err(r1.error);
-    const c = r1.data;
-
-    if(c === CHAR.Num0){
-      const cc = this.peek();
-      if(cc === null) return this.parseNumber(positive, 0);
-      if(cc < 128 && IS_DIGIT_CHAR[cc]) return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
-      return this.parseNumber(positive, 0);
-    }
-    if(c < 128 && IS_DIGIT_CHAR[c]){
-      let significand = c - CHAR.Num0;
-      for(;;){
-        const cc = this.peek();
-        if(cc === null) return this.parseNumber(positive, significand);
-        if(cc < 128 && IS_DIGIT_CHAR[cc]){
-          const digit = cc - CHAR.Num0;
-          significand = significand * 10 + digit;
-          this.discard();
-        }else{
-          return this.parseNumber(positive, significand);
-        }
-      }
-    }
-    return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
-  }
-  parseNumber(positive: boolean, significand: number): Result<number, Error>{
-    const c = this.peek();
-    if(c === null) return this.numberFromValue(positive ? significand : -significand);
-    if(c === CHAR.Dot) return this.parseDecimal(positive, significand, 0);
-    if(c === CHAR.e || c === CHAR.E) return this.parseExponent(positive, significand, 0);
-    return this.numberFromValue(positive ? significand : -significand);
-  }
-  parseDecimal(positive: boolean, significand: number, exponentBeforeDecimalPoint: number): Result<number, Error>{
-    this.discard();
-    let exponentAfterDecimalPoint = 0;
+  parseNumber(positive: boolean): Result<number, Error>{
+    const start = this.index;
 
     for(;;){
       const c = this.peek();
       if(c === null) break;
-      if(c < 128 && IS_DIGIT_CHAR[c]){
-        const digit = c - CHAR.Num0;
-        significand = significand * 10 + digit;
-        exponentAfterDecimalPoint -= 1;
+      if(c < 128 && IS_DECIMAL_NUMBER_CHAR[c]){
         this.discard();
+      }else{
+        break;
       }
-      else break;
     }
 
-    if(exponentAfterDecimalPoint == 0){
-      const c = this.peek();
-      if(c === null) return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingValue));
+    if(start === this.index){
       return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
     }
 
-    let exponent = exponentBeforeDecimalPoint + exponentAfterDecimalPoint;
-    const c = this.peek();
-    if(c !== CHAR.e && c !== CHAR.E) return this.numberFromParts(positive, significand, exponent);
-    return this.parseExponent(positive, significand, exponent);
-  }
-  parseExponent(positive: boolean, significand: number, startingExp: number): Result<number, Error>{
-    this.discard();
-    
-    let positiveExp = true;
-    const r1 = this.expectPeek();
-    if(!r1.ok) return err(r1.error);
-    const c = r1.data;
-
-    if(c === CHAR.Plus){
-      this.discard();
-    }else if(c === CHAR.Hypen){
-      this.discard();
-      positiveExp = false;
+    const text = this.input.slice(start, this.index);
+    if(text[0] === "-" || text[0] === "+"){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
     }
 
-    let exp = 0;
-    const r2 = this.expectNext();
-    if(!r2.ok) return err(r2.error);
-    const cc = r2.data;
-
-    if(cc < 128 && IS_DIGIT_CHAR[cc]) exp = cc - CHAR.Num0;
-    else return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
-
-    for(;;){
-      const ccc = this.peek();
-      if(ccc === null) break;
-      if(ccc < 128 && IS_DIGIT_CHAR[ccc]){
-        const digit = ccc - CHAR.Num0;
-        exp = exp * 10 + digit;
-        this.discard();
-      }
-      else break;
+    const value = Number(text);
+    if(Number.isNaN(value)){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
     }
-
-    const finalExp = positiveExp ? startingExp + exp : startingExp - exp;
-    return this.numberFromParts(positive, significand, finalExp);
-  }
-  numberFromParts(positive: boolean, significand: number, exponent: number): Result<number, Error>{
-    const value = significand * 10 ** exponent;
     return this.numberFromValue(positive ? value : -value);
   }
   numberFromValue(value: number): Result<number, Error>{
@@ -751,13 +685,13 @@ export class Nuan5JsonDeserializer extends Deserializer{
 
     if(c === CHAR.Hypen){
       this.discard();
-      const r2 = this.parseInteger(false);
+      const r2 = this.parseNumber(false);
       if(!r2.ok) return err(r2.error);
 
       return visitor.visitNumber(r2.data);
     }
     if(c < 128 && IS_DIGIT_CHAR[c]){
-      const r2 = this.parseInteger(true);
+      const r2 = this.parseNumber(true);
       if(!r2.ok) return err(r2.error);
 
       return visitor.visitNumber(r2.data);

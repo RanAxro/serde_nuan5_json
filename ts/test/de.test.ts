@@ -14,7 +14,7 @@ describe("deserialize", () => {
   });
 
   it("deserialize numeric map", () => {
-    const input = "[  : 12   :3,45:true  , -38e17:    \"ass\"]";
+    const input = '[  : 12   :3,45:true  , -38e17:    "ass"]';
     const test = {
       "12": 3,
       "45": true,
@@ -61,12 +61,47 @@ describe("deserialize", () => {
     });
   });
 
+  it("parses complete number text with Number semantics", () => {
+    const options = { autoBigint: false, allowInfinity: true };
+    const longFiniteNumber = `1${"0".repeat(400)}e-200`;
+    const cases = [
+      "36583256965690547",
+      "7.78567670721096341232e14",
+      "0e400",
+      "1e+2",
+      longFiniteNumber,
+    ];
+
+    for (const input of cases) {
+      const expected = Number(input);
+      expect(Nuan5Json.deserializeAny(input, options)).toBe(expected);
+      expect(Nuan5Json.deserialize(input, number(), options)).toBe(expected);
+    }
+    expect(Nuan5Json.deserialize("1.", number(), options)).toBe(1);
+    expect(Nuan5Json.tryDeserializeAny("+1206", options).ok).toBe(false);
+    expect(Nuan5Json.tryDeserialize("+1206", number(), options).ok).toBe(false);
+  });
+
+  it("rejects malformed number text", () => {
+    for (const input of ["--1", "-+1", "1e+", "1.2.3"]) {
+      const result = Nuan5Json.tryDeserializeAny(input, {
+        autoBigint: false,
+        allowInfinity: true,
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toMatchObject({
+          code: Nuan5JsonSerdeErrorCode.InvalidNumber,
+        });
+      }
+    }
+  });
+
   it("decodes escaped strings and unicode surrogate pairs", () => {
     const input = '"line\\nquote\\"slash\\\\solidus\\/\\u4e2d\\uD83D\\uDE00"';
 
-    expect(Nuan5Json.deserializeAny(input)).toBe(
-      'line\nquote"slash\\solidus/中😀',
-    );
+    expect(Nuan5Json.deserializeAny(input)).toBe('line\nquote"slash\\solidus/中😀');
     expect(Nuan5Json.deserializeAny('{"a\\nb":1}')).toEqual({ "a\nb": 1 });
   });
 
@@ -76,12 +111,12 @@ describe("deserialize", () => {
 
     expect(invalidEscape.ok).toBe(false);
     expect(controlCharacter.ok).toBe(false);
-    if(!invalidEscape.ok){
+    if (!invalidEscape.ok) {
       expect(invalidEscape.error).toMatchObject({
         code: Nuan5JsonSerdeErrorCode.InvalidEscape,
       });
     }
-    if(!controlCharacter.ok){
+    if (!controlCharacter.ok) {
       expect(controlCharacter.error).toMatchObject({
         code: Nuan5JsonSerdeErrorCode.ControlCharacterWhileParsingString,
       });
@@ -96,7 +131,7 @@ describe("deserialize", () => {
     });
 
     expect(result.ok).toBe(false);
-    if(!result.ok){
+    if (!result.ok) {
       expect(result.error).toMatchObject({
         code: Nuan5JsonSerdeErrorCode.TrailingCharacters,
       });
@@ -105,9 +140,11 @@ describe("deserialize", () => {
 
   it("applies the tail option to schema-based deserialization", () => {
     expect(Nuan5Json.deserialize("42 trailing", number())).toBe(42);
-    expect(Nuan5Json.tryDeserialize("42 trailing", number(), {
-      allowInvalidTails: false,
-    }).ok).toBe(false);
+    expect(
+      Nuan5Json.tryDeserialize("42 trailing", number(), {
+        allowInvalidTails: false,
+      }).ok,
+    ).toBe(false);
   });
 
   it("deserializes bigint zero", () => {
@@ -128,11 +165,11 @@ describe("deserialize", () => {
   });
 
   it("returns RecursionLimitExceeded for non-positive depths", () => {
-    for(const remainingDepth of [0, -1]){
+    for (const remainingDepth of [0, -1]) {
       const result = Nuan5Json.tryDeserializeAny("[]", { remainingDepth });
 
       expect(result.ok).toBe(false);
-      if(!result.ok){
+      if (!result.ok) {
         expect(result.error).toMatchObject({
           code: Nuan5JsonSerdeErrorCode.RecursionLimitExceeded,
         });
@@ -143,23 +180,13 @@ describe("deserialize", () => {
   it("deserializes negative number and bigint object keys", () => {
     const numberSchema = map(number(), string());
     const bigintSchema = map(bigint(), string());
-    const numberText = Nuan5Json.serialize(
-      new Map([[-1, "number"]]),
-      numberSchema,
-    );
-    const bigintText = Nuan5Json.serialize(
-      new Map([[-1n, "bigint"]]),
-      bigintSchema,
-    );
+    const numberText = Nuan5Json.serialize(new Map([[-1, "number"]]), numberSchema);
+    const bigintText = Nuan5Json.serialize(new Map([[-1n, "bigint"]]), bigintSchema);
 
     expect(numberText).toBe('{"-1":"number"}');
     expect(bigintText).toBe('{"-1":"bigint"}');
-    expect(Nuan5Json.deserialize(numberText, numberSchema)).toEqual(
-      new Map([[-1, "number"]]),
-    );
-    expect(Nuan5Json.deserialize(bigintText, bigintSchema)).toEqual(
-      new Map([[-1n, "bigint"]]),
-    );
+    expect(Nuan5Json.deserialize(numberText, numberSchema)).toEqual(new Map([[-1, "number"]]));
+    expect(Nuan5Json.deserialize(bigintText, bigintSchema)).toEqual(new Map([[-1n, "bigint"]]));
   });
 
   it("skips null placeholders in compact sparse arrays", () => {
@@ -176,13 +203,13 @@ describe("deserialize", () => {
   });
 
   it("rejects number overflow by default", () => {
-    for(const input of ["1e400", "-1e400"]){
+    for (const input of ["1e400", "-1e400"]) {
       const anyResult = Nuan5Json.tryDeserializeAny(input);
       const numberResult = Nuan5Json.tryDeserialize(input, number());
 
-      for(const result of [anyResult, numberResult]){
+      for (const result of [anyResult, numberResult]) {
         expect(result.ok).toBe(false);
-        if(!result.ok){
+        if (!result.ok) {
           expect(result.error).toMatchObject({
             code: Nuan5JsonSerdeErrorCode.NumberOutOfRange,
           });
@@ -194,17 +221,13 @@ describe("deserialize", () => {
   it("allows overflowing numbers when allowInfinity is enabled", () => {
     expect(Nuan5Json.deserializeAny("1e400", { allowInfinity: true })).toBe(Infinity);
     expect(Nuan5Json.deserializeAny("-1e400", { allowInfinity: true })).toBe(-Infinity);
-    expect(Nuan5Json.deserialize("1e400", number(), { allowInfinity: true })).toBe(
-      Infinity,
-    );
+    expect(Nuan5Json.deserialize("1e400", number(), { allowInfinity: true })).toBe(Infinity);
   });
 
   it("keeps autoBigint independent from the infinity range check", () => {
     const input = "9".repeat(400);
 
-    expect(Nuan5Json.deserializeAny(input, { autoBigint: true })).toBe(
-      BigInt(input),
-    );
+    expect(Nuan5Json.deserializeAny(input, { autoBigint: true })).toBe(BigInt(input));
   });
 
   it("returns errors for invalid Date and RegExp values", () => {
@@ -215,9 +238,9 @@ describe("deserialize", () => {
       Nuan5Json.tryDeserialize('{"source":"a","flags":"z"}', regExp()),
     ];
 
-    for(const result of results){
+    for (const result of results) {
       expect(result.ok).toBe(false);
-      if(!result.ok){
+      if (!result.ok) {
         expect(result.error).toBeInstanceOf(SerdeError);
         expect(result.error).toMatchObject({
           code: SerdeErrorCode.UnexpectedValue,
