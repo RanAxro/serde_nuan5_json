@@ -15,6 +15,8 @@ export enum Nuan5JsonSerdeErrorCode{
 
   KeyMustBeAStringOrANumber,
   KeyMustBeFinite,
+  KeyMustBePositiveInteger,
+  NumericKeyOutOfRange,
   ExpectedNumericKey,
 
   EofWhileParsingObject,

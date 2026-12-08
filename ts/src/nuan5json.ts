@@ -93,11 +93,12 @@ export namespace Nuan5Json{
   /**
    * @param {number} [remainingDepth=128] The maximum allowed nesting depth
    * @param {boolean} [autoBigint=false] When using deserializeAny, integer numbers that are
-   *  less than `Number.MIN_SAFE_INTEGER` or greater than `Number.MAX_SAFE_INTEGER` will be automatically converted to `bigint`.
+   *  less than `Number.MIN_SAFE_INTEGER` or greater than `Number.MAX_SAFE_INTEGER` will be automatically converted to `bigint`
    * @param {boolean} [allowInvalidTails=true] Allow non-whitespace characters after the value
    * @param {boolean} [allowInfinity=false] Allow numbers that overflow to positive or negative infinity
    * @param {boolean} [allowInvalidNumber=false] Allow invalid number syntax such as leading zeros,
    *  hexadecimal numbers, NaN, and Infinity
+   * @param {boolean} [sparseArrayMaxLength=1000] The maximum allowed length when deserializing `Object` or `NumericMap` into `Array`
    */
   export interface DeserializeOptions{
     remainingDepth?: number;
@@ -105,6 +106,7 @@ export namespace Nuan5Json{
     allowInvalidTails?: boolean;
     allowInfinity?: boolean;
     allowInvalidNumber?: boolean;
+    sparseArrayMaxLength?: number;
   }
 
   export function tryDeserializeAny(value: string, options: DeserializeOptions = {}): Result<unknown, Error>{
@@ -115,6 +117,7 @@ export namespace Nuan5Json{
       options.allowInvalidTails,
       options.allowInfinity,
       options.allowInvalidNumber,
+      options.sparseArrayMaxLength,
     );
     const valueResult = de.deserializeAny(ANY_VISITOR);
     if(!valueResult.ok) return valueResult;
@@ -136,6 +139,7 @@ export namespace Nuan5Json{
       options.allowInvalidTails,
       options.allowInfinity,
       options.allowInvalidNumber,
+      options.sparseArrayMaxLength,
     );
     const valueResult = schema._deserialize(de);
     if(!valueResult.ok) return valueResult;

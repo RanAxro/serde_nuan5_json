@@ -9,10 +9,6 @@ export class NoneDeserializerRecord extends DeserializerRecord{
 export const NONE_DESERIALIZER_RECORD = new NoneDeserializerRecord();
 
 export abstract class ValueDeserializer<T> extends Deserializer{
-  constructor(protected readonly value: T){
-    super();
-  }
-
   override record(): DeserializerRecord{
     return NONE_DESERIALIZER_RECORD;
   }
@@ -42,22 +38,43 @@ export abstract class ValueDeserializer<T> extends Deserializer{
 }
 
 export class BoolDeserializer extends ValueDeserializer<boolean>{
+  constructor(readonly value: boolean){
+    super();
+  }
+
   override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitBool(this.value);
   }
 }
 export class NumberDeserializer extends ValueDeserializer<number>{
+  constructor(readonly value: number){
+    super();
+  }
+
   override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitNumber(this.value);
   }
 }
 export class BigintDeserializer extends ValueDeserializer<bigint>{
+  constructor(readonly value: bigint){
+    super();
+  }
+
   override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitBigint(this.value);
   }
 }
 export class StringDeserializer extends ValueDeserializer<string>{
+  constructor(readonly value: string){
+    super();
+  }
+
   override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     return visitor.visitString(this.value);
+  }
+}
+export class NoneDeserializer extends ValueDeserializer<null>{
+  override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
+    return visitor.visitNone();
   }
 }

@@ -309,7 +309,6 @@ class Nuan5JsonSerializeSeq extends SerializeSeq{
   }
 
   override inspect(element: unknown): boolean{
-    if(this.ser.numericMapFeature === NumericMapFeature.None) return false;
     if(this.sparseRatio === 0) return false;
     if(this.len <= this.sparseThreshold) return false;
 

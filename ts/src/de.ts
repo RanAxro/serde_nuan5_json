@@ -1,7 +1,8 @@
 import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode, Nuan5JsonSerdeType } from "./error";
 import { Deserializer, SeqAccess, MapAccess, type Visitor, type Deserialize, DeserializerRecord, type NextElement, element, noElement } from "./core/de/de";
-import { NumberDeserializer } from "./core/de/value";
+import { NoneDeserializer, NumberDeserializer } from "./core/de/value";
 import { err, ok, type Result, map as mapResult } from "./core/error";
+import { DESERIALIZE_ANY, DESERIALIZE_NUMBER } from "./core/de/impl";
 
 
 export interface Position{
@@ -137,6 +138,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
   readonly allowInvalidTails: boolean;
   readonly allowInfinity: boolean;
   readonly allowInvalidNumber: boolean;
+  readonly sparseArrayMaxLength: number;
 
   constructor(
     input: string,
@@ -145,6 +147,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     allowInvalidTails: boolean = true,
     allowInfinity: boolean = false,
     allowInvalidNumber: boolean = false,
+    sparseArrayMaxLength: number = 1000,
   ){
     super();
     this.input = input;
@@ -155,6 +158,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     this.allowInvalidTails = allowInvalidTails;
     this.allowInfinity = allowInfinity;
     this.allowInvalidNumber = allowInvalidNumber;
+    this.sparseArrayMaxLength = sparseArrayMaxLength;
   }
 
   override record(): Nuan5JsonDeserializerRecord{
@@ -256,7 +260,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
       return Nuan5JsonSerdeError.invalidType(expected, Nuan5JsonSerdeType.String, position.column, position.line);
     }
     if(c === CHAR.OpenBracket){
-      const r2 = this.expectPeek();
+      const r2 = this.expectNext();
       if(!r2.ok) return r2.error;
 
       const position = this.peekPosition();
@@ -1208,7 +1212,7 @@ export class Nuan5JsonSeqAccess extends SeqAccess{
     this.kind = kind;
   }
 
-  override nextElement<T>(deserializeElement: Deserialize<T>): Result<NextElement<T>, Error>{
+  protected nextArrayElement<T>(deserializeElement: Deserialize<T>): Result<NextElement<T>, Error>{
     const c = this.de.parseWhitespace();
     if(c === null) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingArray));
     if(c === TABLE_KIND_CLOSE_TOKEN[this.kind]) return ok(noElement());
@@ -1225,6 +1229,59 @@ export class Nuan5JsonSeqAccess extends SeqAccess{
     }
     return err(this.de.peekError(Nuan5JsonSerdeErrorCode.ExpectedArrayCommaOrEnd));
   }
+
+  protected map: Map<number, Nuan5JsonDeserializerRecord> | undefined;
+  protected mapEndRecord: Nuan5JsonDeserializerRecord | undefined;
+  protected mapCurrent: number = 0;
+  protected mapMax: number = 0;
+  protected nextMapElement<T>(deserializeElement: Deserialize<T>): Result<NextElement<T>, Error>{
+    if(this.map === undefined || this.mapEndRecord === undefined){
+      const mapAccess = new Nuan5JsonMapAccess(this.de, this.kind);
+      const map: Map<number, Nuan5JsonDeserializerRecord> = new Map();
+      this.map = map;
+      for(;;){
+        const r1 = mapAccess.nextKey(DESERIALIZE_NUMBER);
+        if(!r1.ok) return err(r1.error);
+        const nextKey = r1.data;
+
+        if(!nextKey.hasElement){
+          this.mapEndRecord = this.de.record();
+          break;
+        }
+        const key = nextKey.element;
+        if(!Number.isSafeInteger(key) || key <= 0) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.KeyMustBePositiveInteger));
+        if(key > this.de.sparseArrayMaxLength) return err(this.de.peekError(Nuan5JsonSerdeErrorCode.NumericKeyOutOfRange));
+        if(key > this.mapMax) this.mapMax = key;
+
+        const r2 = mapAccess.nextValue((de) => {
+          map.set(key, this.de.record());
+          return DESERIALIZE_ANY(de);
+        });
+        if(!r2.ok) return err(r2.error);
+      }
+    }
+
+    this.mapCurrent++;
+    if(this.mapCurrent > this.mapMax){
+      this.mapEndRecord.restore();
+      return ok(noElement());
+    }
+    const record = this.map!.get(this.mapCurrent);
+    if(record === undefined){
+      return mapResult(deserializeElement(new NoneDeserializer()), element);
+    }else{
+      record.restore();
+      return mapResult(deserializeElement(this.de), element);
+    }
+  }
+
+  override nextElement<T>(deserializeElement: Deserialize<T>): Result<NextElement<T>, Error>{
+    if(this.kind === TableKind.Array){
+      return this.nextArrayElement(deserializeElement);
+    }else{
+      return this.nextMapElement(deserializeElement);
+    }
+  }
 }
 
 export class Nuan5JsonMapAccess extends MapAccess{
@@ -1240,7 +1297,7 @@ export class Nuan5JsonMapAccess extends MapAccess{
     this.kind = kind;
   }
 
-  skipArrayNullElement(): Result<void, Error>{
+  protected skipArrayNullElement(): Result<void, Error>{
     if(this.kind !== TableKind.Array) return ok(void 0);
 
     for(;;){
