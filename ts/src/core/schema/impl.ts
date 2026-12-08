@@ -1554,10 +1554,6 @@ export class NullSchema implements Schema<null>{
     return undefined;
   }
 
-  optional(){
-    return new OptionalSchema(this);
-  }
-
   default(){
     return new DefaultSchema(this, null);
   }
@@ -1933,10 +1929,6 @@ export class NullableSchema<T extends Schema> implements Schema<T["_inferType"] 
     return undefined;
   }
 
-  optional(){
-    return new OptionalSchema(this);
-  }
-
   default(value: T["_inferType"] | null){
     return new DefaultSchema(this, value);
   }
@@ -2006,9 +1998,12 @@ export class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] 
   }
 
   private [schemaDeserializeSymbol](deserializer: Deserializer): Result<T["_inferType"] | undefined, Error>{
-    return deserializer.deserializeOption(new OptionVisitor(
-      (de) => deserializeSchema(this.inner, de),
-    ));
+    return mapResult(
+      deserializer.deserializeOption(new OptionVisitor(
+        (de) => deserializeSchema(this.inner, de),
+      )),
+      (value) => value === null ? undefined : value,
+    );
   }
 
   private [schemaMissSymbol](): T["_inferType"] | undefined{

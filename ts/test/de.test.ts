@@ -214,30 +214,6 @@ describe("deserialize", () => {
     }
   });
 
-  it("allows invalid tails by default and can reject them", () => {
-    expect(Nuan5Json.deserializeAny("truejunk")).toBe(true);
-
-    const result = Nuan5Json.tryDeserializeAny("truejunk", {
-      allowInvalidTails: false,
-    });
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error).toMatchObject({
-        code: Nuan5JsonSerdeErrorCode.TrailingCharacters,
-      });
-    }
-  });
-
-  it("applies the tail option to schema-based deserialization", () => {
-    expect(Nuan5Json.deserialize("42 trailing", number())).toBe(42);
-    expect(
-      Nuan5Json.tryDeserialize("42 trailing", number(), {
-        allowInvalidTails: false,
-      }).ok,
-    ).toBe(false);
-  });
-
   it("deserializes bigint zero", () => {
     expect(Nuan5Json.deserialize("0", bigint())).toBe(0n);
   });
@@ -255,14 +231,14 @@ describe("deserialize", () => {
     expect(value["polluted"]).toBeUndefined();
   });
 
-  it("returns RecursionLimitExceeded for non-positive depths", () => {
+  it("rejects non-positive depths as invalid options", () => {
     for (const remainingDepth of [0, -1]) {
       const result = Nuan5Json.tryDeserializeAny("[]", { remainingDepth });
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error).toMatchObject({
-          code: Nuan5JsonSerdeErrorCode.RecursionLimitExceeded,
+          code: Nuan5JsonSerdeErrorCode.InvalidOption,
         });
       }
     }

@@ -11,6 +11,7 @@ import {
   literal,
   looseObject,
   map,
+  none,
   number,
   object,
   record,
@@ -92,6 +93,28 @@ describe("union schema", () => {
 
     expect(error).toBeInstanceOf(SerdeError);
     expect(error).toMatchObject({ code: SerdeErrorCode.UnexpectedField });
+  });
+});
+
+describe("optional schema", () => {
+  const valueSchema = string().optional();
+
+  it("converts null to undefined during deserialization", () => {
+    expect(Nuan5Json.deserialize("null", valueSchema)).toBeUndefined();
+    expect(Nuan5Json.deserialize("[null]", array(valueSchema))).toEqual([undefined]);
+    expect(Nuan5Json.deserialize('{"value":null}', object({
+      value: valueSchema,
+    }))).toEqual({ value: undefined });
+  });
+
+  it("does not expose optional() on null or nullable schemas", () => {
+    const nullSchema = none();
+    const nullableSchema = string().nullable();
+
+    // @ts-expect-error NullSchema does not support optional().
+    expect(nullSchema.optional).toBeUndefined();
+    // @ts-expect-error NullableSchema does not support optional().
+    expect(nullableSchema.optional).toBeUndefined();
   });
 });
 

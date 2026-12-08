@@ -144,7 +144,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
     input: string,
     remainingDepth: number = 128,
     autoBigint: boolean = false,
-    allowInvalidTails: boolean = true,
+    allowInvalidTails: boolean = false,
     allowInfinity: boolean = false,
     allowInvalidNumber: boolean = false,
     sparseArrayMaxLength: number = 1000,

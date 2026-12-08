@@ -29,7 +29,7 @@ export enum NumericMapFeature{
 
 /* @inline */
 function formatNumber(value: number, numberPrecision: number): string{
-  if(numberPrecision >= 17) return value + "";
+  if(numberPrecision > 16) return value + "";
   return Number(value.toPrecision(numberPrecision)).toString();
 }
 

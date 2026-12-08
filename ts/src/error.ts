@@ -32,6 +32,7 @@ export enum Nuan5JsonSerdeErrorCode{
   EofWhileParsingValue,
   TrailingCharacters,
   RecursionLimitExceeded,
+  InvalidOption,
 }
 
 export enum Nuan5JsonSerdeType{
@@ -58,8 +59,9 @@ export class Nuan5JsonSerdeError extends Error{
     code: Nuan5JsonSerdeErrorCode,
     expected: Nuan5JsonSerdeType | undefined = undefined,
     unexpected: Nuan5JsonSerdeType | undefined = undefined,
+    message: string = "",
   ){
-    super();
+    super(message);
     this.name = "Nuan5JsonSerdeError";
     this.column = column;
     this.line = line;
@@ -70,6 +72,17 @@ export class Nuan5JsonSerdeError extends Error{
 
   static code(code: Nuan5JsonSerdeErrorCode): Nuan5JsonSerdeError{
     return new Nuan5JsonSerdeError(0, 0, code);
+  }
+
+  static option(name: string, expected: string): Nuan5JsonSerdeError{
+    return new Nuan5JsonSerdeError(
+      0,
+      0,
+      Nuan5JsonSerdeErrorCode.InvalidOption,
+      undefined,
+      undefined,
+      'Option "' + name + '" must be ' + expected + ".",
+    );
   }
 
   static syntax(code: Nuan5JsonSerdeErrorCode, column: number, line: number): Nuan5JsonSerdeError{
