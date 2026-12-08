@@ -449,6 +449,44 @@ describe("object schema", () => {
     expect(Nuan5Json.tryDeserialize('{"ID":1,"name":"Ran"}', source).ok).toBe(false);
   });
 
+  it("merges successive renames while allowing individual entries to be overwritten", () => {
+    const source = object({
+      id: number(),
+      name: string(),
+    });
+    const renamed = source
+      .rename({ id: "ID" })
+      .rename({ name: "nickname" });
+
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran" }, renamed)).toBe(
+      '{"ID":1,"nickname":"Ran"}',
+    );
+    expect(Nuan5Json.serialize(
+      { id: 1, name: "Ran" },
+      renamed.rename({ name: "displayName" }),
+    )).toBe('{"ID":1,"displayName":"Ran"}');
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran" }, source)).toBe(
+      '{"id":1,"name":"Ran"}',
+    );
+  });
+
+  it("replaces all configured renames with replaceRename", () => {
+    const source = object({
+      id: number(),
+      name: string(),
+    })
+      .rename({ id: "ID" })
+      .alias({ id: ["identifier"] });
+    const replaced = source.replaceRename({ name: "displayName" });
+
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran" }, replaced)).toBe(
+      '{"id":1,"displayName":"Ran"}',
+    );
+    expect(
+      Nuan5Json.deserialize('{"identifier":1,"displayName":"Ran"}', replaced),
+    ).toEqual({ id: 1, name: "Ran" });
+  });
+
   it("throws when rename or alias keys conflict", () => {
     const shape = {
       id: number(),

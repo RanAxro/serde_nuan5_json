@@ -179,7 +179,7 @@ Nuan5Json.presets.infinityNikki.deserialize;
 | `invalidNumberFeature` | `Deny`            | `Deny`         | `AsLiteral`           |
 | `remainingDepth`       | `1000`            | `128`          | `1000`                |
 | `autoBigint`           | `false`           | `false`        | `true`                |
-| `allowInvalidTails`    | `true`            | `false`        | `false`               |
+| `allowInvalidTails`    | `false`           | `false`        | `true`                |
 | `allowInfinity`        | `false`           | `false`        | `true`                |
 | `allowInvalidNumber`   | `false`           | `false`        | `true`                |
 | `sparseArrayMaxLength` | `1000`            | `0`            | `1000`                |
@@ -308,8 +308,11 @@ const user = Nuan5Json.deserialize('{"ID":1,"nickname":"Ran"}', UserSchema);
 // { id: 1, name: "Ran" }
 ```
 
-- `rename` changes the serialized name and is also accepted during
-  deserialization.
+- `rename` changes field names and is also accepted during deserialization.
+  Successive calls merge with existing entries and overwrite only the fields
+  included in the new call.
+- `replaceRename` replaces the entire rename table instead of merging with
+  existing entries.
 - `alias` adds additional names accepted during deserialization.
 - `denyUnknownFields()` converts the schema to a strict object schema.
 - `extend(shape)` is available on plain `object()` schemas and adds or replaces

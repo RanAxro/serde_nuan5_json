@@ -124,7 +124,7 @@ describe("Nuan5Json options", () => {
       deserialize: {
         remainingDepth: 1000,
         autoBigint: false,
-        allowInvalidTails: true,
+        allowInvalidTails: false,
         allowInfinity: false,
         allowInvalidNumber: false,
         sparseArrayMaxLength: 1000,
@@ -162,7 +162,7 @@ describe("Nuan5Json options", () => {
       deserialize: {
         remainingDepth: 1000,
         autoBigint: true,
-        allowInvalidTails: false,
+        allowInvalidTails: true,
         allowInfinity: true,
         allowInvalidNumber: true,
         sparseArrayMaxLength: 1000,

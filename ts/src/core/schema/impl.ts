@@ -707,6 +707,13 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
    * The renamed field names will be used during serialization and deserialization processes.
    */
   rename(value: { [K in keyof T]?: string }): this{
+    return this.create({ ...this.fieldRename, ...value }, this.fieldAlias);
+  }
+
+  /**
+   * Replaces all previously configured field names.
+   */
+  replaceRename(value: { [K in keyof T]?: string }): this{
     return this.create(value, this.fieldAlias);
   }
 
