@@ -37,10 +37,6 @@ export class AnySchema implements Schema<any>{
     return undefined;
   }
 
-  error(value: unknown){
-    return new ErrorSchema(this, value);
-  }
-
   serdeWith(serde: Serde<any>){
     return new SerdeSchema(this, serde.ser, serde.de);
   }
@@ -63,10 +59,6 @@ export class UnknownSchema implements Schema<unknown>{
 
   _miss(): unknown{
     return undefined;
-  }
-
-  error(value: unknown){
-    return new ErrorSchema(this, value);
   }
 
   serdeWith(serde: Serde<unknown>){
@@ -109,8 +101,8 @@ export class BoolSchema implements Schema<boolean>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: boolean = false){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => boolean){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<boolean>){
@@ -153,8 +145,8 @@ export class NumberSchema implements Schema<number>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: number = 0){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => number){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<number>){
@@ -197,8 +189,8 @@ export class BigintSchema implements Schema<bigint>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: bigint = BigInt(0)){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => bigint){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<bigint>){
@@ -241,8 +233,8 @@ export class StringSchema implements Schema<string>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: string = ""){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => string){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<string>){
@@ -285,8 +277,8 @@ export class DateSchema implements Schema<Date>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: Date){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => Date){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<Date>){
@@ -329,8 +321,8 @@ export class RegExpSchema implements Schema<RegExp>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: RegExp){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => RegExp){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<RegExp>){
@@ -350,11 +342,12 @@ export class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
   _serialize(serializer: Serializer, value: Infer<T>[]): Result<void, Error>{
     const r1 = serializer.serializeSeq(value.length);
     if(!r1.ok) return err(r1.error);
-    const serializeSeq = r1.data;
+    const inspector = r1.data;
 
     for(let i = 0; i < value.length; i++){
-      if(!serializeSeq.inspect(value[i])) break;
+      if(!inspector.inspect(value[i])) break;
     }
+    const serializeSeq = inspector.beginSerialize();
     for(let i = 0; i < value.length; i++){
       const r2 = serializeSeq.serializeElement(value[i], this.item._serialize);
       if(!r2.ok) return err(r2.error);
@@ -407,8 +400,8 @@ export class ArraySchema<T extends Schema> implements Schema<Infer<T>[]>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: Infer<T>[] = []){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => Infer<T>[]){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<Infer<T>[]>){
@@ -438,24 +431,26 @@ export class TupleSchema<const T extends readonly Schema[]> implements Schema<{ 
       ));
     }
 
-    const r1 = serializer.serializeSeq(value.length);
+    const r1 = serializer.serializeTuple(value.length);
     if(!r1.ok) return err(r1.error);
-    const serializeSeq = r1.data;
+    const inspector = r1.data;
 
     for(let i = 0; i < this.items.length; i++){
+      if(!inspector.inspect((value as readonly unknown[])[i])) break;
+    }
+    const serializeTuple = inspector.beginSerialize();
+    for(let i = 0; i < this.items.length; i++){
       const item = this.items[i]!;
-      const r2 = serializeSeq.serializeElement(
+      const r2 = serializeTuple.serializeElement(
         (value as readonly unknown[])[i],
         item._serialize.bind(item) as Serialize<unknown>,
       );
       if(!r2.ok) return err(r2.error);
     }
-    return serializeSeq.end();
+    return serializeTuple.end();
   }
 
-  _deserialize(
-    deserializer: Deserializer,
-  ): Result<{ -readonly [K in keyof T]: Infer<T[K]> }, Error>{
+  _deserialize(deserializer: Deserializer): Result<{ -readonly [K in keyof T]: Infer<T[K]> }, Error>{
     type TupleValue = { -readonly [K in keyof T]: Infer<T[K]> };
 
     class TupleVisitor extends Visitor<TupleValue>{
@@ -515,8 +510,8 @@ export class TupleSchema<const T extends readonly Schema[]> implements Schema<{ 
     return new InvalidSchema(this, value);
   }
 
-  error(value: { -readonly [K in keyof T]: Infer<T[K]> }){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => { -readonly [K in keyof T]: Infer<T[K]> }){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<{ -readonly [K in keyof T]: Infer<T[K]> }>){
@@ -576,19 +571,20 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
     const keys = Object.keys(this.shape) as (keyof T)[];
     const r1 = serializer.serializeMap(keys.length + unknownKeys.data.length);
     if(!r1.ok) return err(r1.error);
-    const serializeMap = r1.data;
+    const inspector = r1.data;
 
     for(let i = 0; i < keys.length; i++){
       const key = keys[i]!;
-      if(!serializeMap.inspect(
+      if(!inspector.inspect(
         this.fieldRename[key] ?? key,
         (value as Record<string, unknown>)[String(key)],
       )) break;
     }
     for(const key of unknownKeys.data){
-      if(!serializeMap.inspect(key, (value as Record<string, unknown>)[key])) break;
+      if(!inspector.inspect(key, (value as Record<string, unknown>)[key])) break;
     }
 
+    const serializeMap = inspector.beginSerialize();
     for(let i = 0; i < keys.length; i++){
       const key = keys[i]!;
       const valueSchema = this.getValueSchema(String(key));
@@ -718,8 +714,8 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
     return new InvalidSchema(this, value);
   }
 
-  error(value: V){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => V){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<V>){
@@ -862,8 +858,12 @@ export class RecordSchema<V extends Schema> implements Schema<Record<string, Inf
     const entries = Object.entries(value);
     const r1 = serializer.serializeMap(entries.length);
     if(!r1.ok) return err(r1.error);
-    const serializeMap = r1.data;
+    const inspector = r1.data;
 
+    for(const [key, element] of entries){
+      if(!inspector.inspect(key, element)) break;
+    }
+    const serializeMap = inspector.beginSerialize();
     for(const [key, element] of entries){
       const r2 = serializeMap.serializeEntry(
         key,
@@ -928,8 +928,8 @@ export class RecordSchema<V extends Schema> implements Schema<Record<string, Inf
     return new InvalidSchema(this, value);
   }
 
-  error(value: Record<string, Infer<V>>){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => Record<string, Infer<V>>){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<Record<string, Infer<V>>>){
@@ -953,11 +953,12 @@ export class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
   _serialize(serializer: Serializer, value: Set<Infer<T>>): Result<void, Error>{
     const r1 = serializer.serializeSeq(value.size);
     if(!r1.ok) return err(r1.error);
-    const serializeSeq = r1.data;
+    const inspector = r1.data;
 
     for(const element of value){
-      if(!serializeSeq.inspect(element)) break;
+      if(!inspector.inspect(element)) break;
     }
+    const serializeSeq = inspector.beginSerialize();
     for(const element of value){
       const r2 = serializeSeq.serializeElement(element, this.item._serialize);
       if(!r2.ok) return err(r2.error);
@@ -1010,8 +1011,8 @@ export class SetSchema<T extends Schema> implements Schema<Set<Infer<T>>>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: Set<Infer<T>> = new Set()){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => Set<Infer<T>>){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<Set<Infer<T>>>){
@@ -1035,11 +1036,12 @@ export class MapSchema<K extends Schema, V extends Schema> implements Schema<Map
   _serialize(serializer: Serializer, value: Map<Infer<K>, Infer<V>>): Result<void, Error>{
     const r1 = serializer.serializeMap(value.size);
     if(!r1.ok) return err(r1.error);
-    const serializeMap = r1.data;
+    const inspector = r1.data;
 
     for(const entry of value){
-      if(!serializeMap.inspect(entry[0], entry[1])) break;
+      if(!inspector.inspect(entry[0], entry[1])) break;
     }
+    const serializeMap = inspector.beginSerialize();
     for(const entry of value){
       const r2 = serializeMap.serializeEntry(
         entry[0], this.key._serialize,
@@ -1101,8 +1103,8 @@ export class MapSchema<K extends Schema, V extends Schema> implements Schema<Map
     return new InvalidSchema(this, value);
   }
 
-  error(value: Map<Infer<K>, Infer<V>> = new Map()){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => Map<Infer<K>, Infer<V>>){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<Map<Infer<K>, Infer<V>>>){
@@ -1168,8 +1170,8 @@ export class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[
     return new InvalidSchema(this, value);
   }
 
-  error(value: Infer<T[number]>){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => Infer<T[number]>){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<Infer<T[number]>>){
@@ -1209,8 +1211,8 @@ export class NullSchema implements Schema<null>{
     return new InvalidSchema(this, null);
   }
 
-  error(){
-    return new ErrorSchema(this, null);
+  error(cb: (error: Error) => null){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<null>){
@@ -1245,8 +1247,8 @@ export class UndefinedSchema implements Schema<undefined>{
     return new InvalidSchema(this, undefined);
   }
 
-  error(){
-    return new ErrorSchema(this, undefined);
+  error(cb: (error: Error) => undefined){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<undefined>){
@@ -1292,8 +1294,8 @@ export class BoolLiteralSchema<T extends boolean> implements Schema<T>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: T){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T>){
@@ -1339,8 +1341,8 @@ export class NumberLiteralSchema<T extends number> implements Schema<T>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: T){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T>){
@@ -1386,8 +1388,8 @@ export class StringLiteralSchema<T extends string> implements Schema<T>{
     return new InvalidSchema(this, value);
   }
 
-  error(value: T){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T>){
@@ -1471,8 +1473,8 @@ export class NativeEnumSchema<const T extends NativeEnumObject> implements Schem
     return new InvalidSchema(this, value);
   }
 
-  error(value: T[keyof T]){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T[keyof T]){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T[keyof T]>){
@@ -1539,8 +1541,8 @@ export class EnumSchema<const T extends readonly string[]> implements Schema<T[n
     return new InvalidSchema(this, value);
   }
 
-  error(value: T[number]){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T[number]){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T[number]>){
@@ -1588,8 +1590,8 @@ export class NullableSchema<T extends Schema> implements Schema<T["_inferType"] 
     return new InvalidSchema(this, value);
   }
 
-  error(value: T["_inferType"] | null){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T["_inferType"] | null){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T["_inferType"] | null>){
@@ -1622,8 +1624,8 @@ export class DefaultSchema<V, T extends Schema<V>> implements Schema<T["_inferTy
     return new InvalidSchema(this, value);
   }
 
-  error(value: T["_inferType"]){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T["_inferType"]){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T["_inferType"]>){
@@ -1662,8 +1664,8 @@ export class OptionalSchema<T extends Schema> implements Schema<T["_inferType"] 
     return new InvalidSchema(this, value);
   }
 
-  error(value: T["_inferType"] | undefined){
-    return new ErrorSchema(this, value);
+  error(cb: (error: Error) => T["_inferType"] | undefined){
+    return new ErrorSchema(this, cb);
   }
 
   serdeWith(serde: Serde<T["_inferType"] | undefined>){
@@ -1753,19 +1755,15 @@ export class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
 }
 
 /**
- * `Please use this Schmea with caution. It will eliminate all errors and may yield unexpected results.`
- *
- * * When serializing and deserializing, if any error occurs, the default values will be used as substitutes.
- * * If the value cannot be properly serialized, this will result in the creation of an incorrect JSON data without throwing an error.
- * * When deserializing, if the input data is in an invalid JSON format, the default values will be used, but unexpected values may be obtained.
+ * During serialization and deserialization, if an error occurs, the default value of the callback will be used.
  */
 export class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
   _inferType!: T["_inferType"];
 
-  constructor(private inner: T, public readonly value: T["_inferType"]){}
+  constructor(private inner: T, public readonly cb: (error: Error) => T["_inferType"]){}
 
   _inspect(value: unknown): boolean{
-    return value === this.value || this.inner._inspect(value);
+    return this.inner._inspect(value);
   }
 
   _serialize(serializer: Serializer, value: T["_inferType"]): Result<void, Error>{
@@ -1775,30 +1773,19 @@ export class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
     if(r1.ok) return r1;
 
     record.restore();
-    const r2 = this.inner._serialize(serializer, this.value);
-    if(r2.ok) return r2;
-
-    record.restore();
-    const r3 = serializer.serializeAny(value);
-    if(r3.ok) return r3;
-
-    record.restore();
-    const r4 = serializer.serializeAny(this.value);
-    if(r4.ok) return r4;
-
-    return ok(void 0);
+    return this.inner._serialize(serializer, this.cb(r1.error));
   }
 
   _deserialize(deserializer: Deserializer): Result<T["_inferType"], Error>{
     const record = deserializer.record();
-
     const r1 = this.inner._deserialize(deserializer);
     if(r1.ok) return r1;
 
     record.restore();
-    deserializer.deserializeAny(ANY_VISITOR);
+    const r2 = deserializer.deserializeAny(ANY_VISITOR);
+    if(!r2.ok) return err(r2.error);
 
-    return ok(cloneDefaultValue(this.value));
+    return ok(cloneDefaultValue(this.cb(r1.error)));
   }
 
   _miss(): T["_inferType"] | undefined{

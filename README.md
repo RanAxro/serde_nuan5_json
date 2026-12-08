@@ -29,6 +29,7 @@
   ```
 
 * An empty `Array` or `NumericMap` will always be serialized as `{}`.
+  > This is merely a serialization behavior. `[]` and `[:]` are still valid.
 * Definition: `s: unsigned int`  
   And: The maximum value of the SparseArray's keys `max`
 

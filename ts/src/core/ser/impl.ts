@@ -13,13 +13,14 @@ function serializeDate(serialize: Serializer, value: Date): Result<void, Error>{
 function serializeRegExp(serialize: Serializer, value: RegExp): Result<void, Error>{
   const r1 = serialize.serializeMap(2);
   if(!r1.ok) return err(r1.error);
-  const serializeMap = r1.data;
+  const inspector = r1.data;
 
   inspect: {
-    if(!serializeMap.inspect("source", value.source)) break inspect;
-    if(!serializeMap.inspect("flags", value.flags)) break inspect;
+    if(!inspector.inspect("source", value.source)) break inspect;
+    if(!inspector.inspect("flags", value.flags)) break inspect;
   }
 
+  const serializeMap = inspector.beginSerialize();
   const r2 = serializeMap.serializeEntry(
     "source", SERIALIZE_STRING,
     value.source, SERIALIZE_STRING,

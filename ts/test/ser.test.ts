@@ -140,10 +140,26 @@ describe("serialize", () => {
     expect(Nuan5Json.serializeAny(input)).toBe('[:1:"v1",51:"v51"]');
   });
 
+  it("keeps sparse arrays within the threshold as arrays", () => {
+    const input = new Array(100);
+    input[2] = "v3";
+
+    expect(Nuan5Json.serializeAny(input)).toBe("[null,null,\"v3\"]");
+  });
+
   it("serialize Array", () => {
     const input = new Array(100).fill("v");
 
     expect(Nuan5Json.serializeAny(input)).toBe(JSON.stringify(input));
+  });
+
+  it("preserves map values when serializing as an array", () => {
+    const input = new Map<number, string>([
+      [2, "v2"],
+      [1, "v1"],
+    ]);
+
+    expect(Nuan5Json.serializeAny(input)).toBe('["v1","v2"]');
   });
 
   it("serialize Hole Array", () => {
