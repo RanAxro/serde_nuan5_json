@@ -3,9 +3,12 @@ import { describe, expect, it } from "vitest";
 import { SerdeError, SerdeErrorCode } from "../src/core/error";
 import {
   array,
+  boolean,
   date,
+  discriminatedUnion,
   enumOf,
   enumeration,
+  literal,
   looseObject,
   map,
   number,
@@ -14,6 +17,7 @@ import {
   set,
   strictObject,
   string,
+  tagUnion,
   tuple,
   union,
 } from "../src/core/schema/impl";
@@ -88,6 +92,137 @@ describe("union schema", () => {
 
     expect(error).toBeInstanceOf(SerdeError);
     expect(error).toMatchObject({ code: SerdeErrorCode.UnexpectedField });
+  });
+});
+
+describe("tag union schema", () => {
+  const valueSchema = tagUnion({
+    text: string(),
+    count: number(),
+    point: object({
+      x: number(),
+      y: number(),
+    }),
+  });
+
+  it("serializes values as a single tagged object", () => {
+    expect(Nuan5Json.serialize({ text: "hello" }, valueSchema)).toBe(
+      '{"text":"hello"}',
+    );
+    expect(Nuan5Json.serialize({ count: 42 }, valueSchema)).toBe('{"count":42}');
+    expect(Nuan5Json.serialize({ point: { x: 1, y: 2 } }, valueSchema)).toBe(
+      '{"point":{"x":1,"y":2}}',
+    );
+  });
+
+  it("selects the deserializer directly from the tag key", () => {
+    const text: { text: string } | { count: number } | { point: { x: number, y: number } } =
+      Nuan5Json.deserialize('{"text":"hello"}', valueSchema);
+    const point: { text: string } | { count: number } | { point: { x: number, y: number } } =
+      Nuan5Json.deserialize('{"point":{"x":1,"y":2}}', valueSchema);
+
+    expect(text).toEqual({ text: "hello" });
+    expect(point).toEqual({ point: { x: 1, y: 2 } });
+  });
+
+  it("rejects missing, unknown, multiple, and extra fields", () => {
+    expect(Nuan5Json.tryDeserialize("{}", valueSchema)).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.NoMatchingUnionVariant },
+    });
+    expect(Nuan5Json.tryDeserialize('{"unknown":1}', valueSchema)).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.NoMatchingUnionVariant },
+    });
+    expect(
+      Nuan5Json.tryDeserialize('{"text":"hello","extra":true}', valueSchema),
+    ).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.UnexpectedField },
+    });
+    expect(() => Nuan5Json.serialize(
+      { text: "hello", count: 1 } as never,
+      valueSchema,
+    )).toThrow(SerdeError);
+  });
+});
+
+describe("discriminated union schema", () => {
+  const circle = object({
+    type: literal("circle"),
+    radius: number(),
+    metadata: object({
+      label: string(),
+    }).optional(),
+  });
+  const square = object({
+    type: literal("square"),
+    side: number(),
+  });
+  const valueSchema = discriminatedUnion("type", [circle, square]);
+
+  it("routes serialization using the discriminator value", () => {
+    expect(Nuan5Json.serialize({
+      type: "circle",
+      radius: 2,
+      metadata: { label: "primary" },
+    }, valueSchema)).toBe(
+      '{"type":"circle","radius":2,"metadata":{"label":"primary"}}',
+    );
+    expect(Nuan5Json.serialize({ type: "square", side: 3 }, valueSchema)).toBe(
+      '{"type":"square","side":3}',
+    );
+  });
+
+  it("scans for a discriminator appearing after other fields, then restores", () => {
+    const value: {
+      type: "circle";
+      radius: number;
+      metadata: { label: string } | undefined;
+    } | {
+      type: "square";
+      side: number;
+    } = Nuan5Json.deserialize(
+      '{"metadata":{"label":"primary"},"radius":2,"type":"circle"}',
+      valueSchema,
+    );
+
+    expect(value).toEqual({
+      type: "circle",
+      radius: 2,
+      metadata: { label: "primary" },
+    });
+  });
+
+  it("rejects missing and unknown discriminator values", () => {
+    expect(Nuan5Json.tryDeserialize('{"radius":2}', valueSchema)).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.NoMatchingUnionVariant },
+    });
+    expect(
+      Nuan5Json.tryDeserialize('{"type":"triangle","side":3}', valueSchema),
+    ).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.NoMatchingUnionVariant },
+    });
+    expect(() => Nuan5Json.serialize(
+      { type: "triangle" } as never,
+      valueSchema,
+    )).toThrow(SerdeError);
+  });
+
+  it("validates literal discriminator schemas and duplicate values", () => {
+    expect(() => discriminatedUnion("as", [
+      object({ a: literal("pe") }),
+    ])).toThrow(/missing/i);
+    expect(() => discriminatedUnion("type", [
+      object({ type: string() }),
+    ])).toThrow(/literal/i);
+    expect(() => discriminatedUnion("type", [
+      object({ type: literal("same") }),
+      object({ type: literal("same") }),
+    ])).toThrow(/duplicate/i);
+    expect(() => discriminatedUnion("type", [])).toThrow(/at least one/i);
   });
 });
 
@@ -302,6 +437,58 @@ describe("object schema", () => {
     expect(() => object(shape).rename({ id: "key", name: "key" })).toThrow(
       /key conflict/i,
     );
+  });
+
+  it("extends object schemas without mutating the source", () => {
+    const base = object({
+      id: number(),
+      value: string(),
+    });
+    const extended = base.extend({
+      value: number(),
+      active: boolean(),
+    });
+    const value: {
+      id: number;
+      value: number;
+      active: boolean;
+    } = Nuan5Json.deserialize('{"id":1,"value":2,"active":true}', extended);
+
+    expect(value).toEqual({ id: 1, value: 2, active: true });
+    expect(Nuan5Json.serialize(value, extended)).toBe(
+      '{"id":1,"value":2,"active":true}',
+    );
+    expect(Object.hasOwn(base.shape, "active")).toBe(false);
+    expect(Object.hasOwn(base.shape, "value")).toBe(true);
+    expect(Object.hasOwn(extended.shape, "active")).toBe(true);
+    expect(Object.isFrozen(extended)).toBe(true);
+  });
+
+  it("preserves renames and aliases when extending", () => {
+    const extended = object({
+      id: number(),
+    })
+      .rename({ id: "ID" })
+      .alias({ id: ["identifier"] })
+      .extend({
+        name: string(),
+      });
+
+    expect(Nuan5Json.serialize({ id: 1, name: "Ran" }, extended)).toBe(
+      '{"ID":1,"name":"Ran"}',
+    );
+    expect(Nuan5Json.deserialize('{"identifier":1,"name":"Ran"}', extended)).toEqual({
+      id: 1,
+      name: "Ran",
+    });
+  });
+
+  it("rejects extensions that conflict with existing field keys", () => {
+    const base = object({
+      id: number(),
+    }).rename({ id: "name" });
+
+    expect(() => base.extend({ name: string() })).toThrow(/key conflict/i);
   });
 });
 

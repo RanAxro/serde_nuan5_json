@@ -534,6 +534,21 @@ export class TupleSchema<const T extends readonly Schema[]> implements Schema<{ 
 
 type ObjectValue<T extends Record<string, Schema>> = { [K in keyof T]: Infer<T[K]> };
 type LooseObjectValue<T extends Record<string, Schema>> = ObjectValue<T> & Record<string, unknown>;
+type ObjectFieldRename<T extends Record<string, Schema>> = {
+  readonly [K in keyof T]?: string;
+};
+type ObjectFieldAlias<T extends Record<string, Schema>> = {
+  readonly [K in keyof T]?: readonly string[];
+};
+type MergeObjectShape<
+  T extends Record<string, Schema>,
+  U extends Record<string, Schema>,
+> = {
+  [K in keyof T | keyof U]:
+    K extends keyof U ? U[K] :
+    K extends keyof T ? T[K] :
+    never;
+};
 
 export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> implements Schema<V>{
   _inferType!: V;
@@ -741,6 +756,14 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
     return Object.hasOwn(this.shape, key) ? this.shape[key] : undefined;
   }
 
+  protected getFieldRename(): ObjectFieldRename<T>{
+    return this.fieldRename;
+  }
+
+  protected getFieldAlias(): ObjectFieldAlias<T>{
+    return this.fieldAlias;
+  }
+
   protected unknownValueKeys(value: unknown): string[]{
     if(value === null || typeof value !== "object" || Array.isArray(value)) return [];
     return Object.keys(value).filter(key => !Object.hasOwn(this.shape, key));
@@ -763,6 +786,22 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
 }
 
 export class ObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, ObjectValue<T>>{
+  declare _inferType: { [K in keyof T]: Infer<T[K]> };
+
+  /**
+   * Creates a new object schema with the supplied fields added or replaced.
+   */
+  extend<const U extends Record<string, Schema>>(shape: U){
+    type ExtendedShape = MergeObjectShape<T, U>;
+    const extendedShape = { ...this.shape, ...shape } as ExtendedShape;
+
+    return new ObjectSchema<ExtendedShape>(
+      extendedShape,
+      this.getFieldRename() as ObjectFieldRename<ExtendedShape>,
+      this.getFieldAlias() as ObjectFieldAlias<ExtendedShape>,
+    );
+  }
+
   protected override create(
     fieldRename: { readonly [K in keyof T]?: string },
     fieldAlias: { readonly [K in keyof T]?: readonly string[] },
@@ -1168,6 +1207,306 @@ export class UnionSchema<T extends readonly Schema[]> implements Schema<Infer<T[
 
   private [schemaMissSymbol](): Infer<T[number]> | undefined{
     return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: Infer<T[number]>){
+    return new DefaultSchema<Infer<T[number]>, this>(this, value);
+  }
+
+  invalid(value: Infer<T[number]>){
+    return new InvalidSchema(this, value);
+  }
+
+  error(cb: (value: unknown, error: Error) => Infer<T[number]>){
+    return new ErrorSchema(this, cb);
+  }
+
+  serdeWith(serde: Serde<Infer<T[number]>>){
+    return new SerdeSchema<this>(this, serde.ser, serde.de);
+  }
+}
+
+
+export type TagUnionValue<T extends Record<string, Schema>> = {
+  [K in keyof T]: {
+    [P in K]: T[P] extends ObjectSchema<infer V>
+      ? { [Q in keyof V]: Infer<V[Q]> }
+      : Infer<T[P]>
+  }
+}[keyof T];
+
+/**
+ * A union encoded as a single-entry object whose key selects the variant.
+ */
+export class TagUnionSchema<T extends Record<string, Schema>> implements Schema<TagUnionValue<T>>{
+  _inferType!: TagUnionValue<T>;
+  public readonly shape: T;
+
+  constructor(shape: T){
+    this.shape = Object.freeze({ ...shape });
+  }
+
+  private [schemaInspectSymbol](value: unknown): boolean{
+    const tag = getTagUnionKey(this.shape, value);
+    return tag !== undefined
+      && inspectSchema(this.shape[tag], (value as Record<string, unknown>)[String(tag)]);
+  }
+
+  private [schemaSerializeSymbol](serializer: Serializer, value: TagUnionValue<T>): Result<void, Error>{
+    const tag = getTagUnionKey(this.shape, value);
+    if(tag === undefined){
+      return err(SerdeError.code(
+        SerdeErrorCode.NoMatchingUnionVariant,
+        "Expected a single known union tag",
+      ));
+    }
+
+    const valueSchema = this.shape[tag];
+    const innerValue = (value as Record<string, unknown>)[String(tag)];
+    if(!inspectSchema(valueSchema, innerValue)){
+      return err(SerdeError.code(
+        SerdeErrorCode.NoMatchingUnionVariant,
+        "Invalid value for union tag: " + String(tag),
+      ));
+    }
+
+    const r1 = serializer.serializeMap(1);
+    if(!r1.ok) return err(r1.error);
+    r1.data.inspect(String(tag), innerValue);
+
+    const serializeMap = r1.data.beginSerialize();
+    const r2 = serializeMap.serializeEntry(
+      String(tag),
+      SERIALIZE_STRING,
+      innerValue,
+      (ser, element) => serializeSchema(
+        valueSchema,
+        ser,
+        element as Infer<typeof valueSchema>,
+      ),
+    );
+    if(!r2.ok) return err(r2.error);
+    return serializeMap.end();
+  }
+
+  private [schemaDeserializeSymbol](deserializer: Deserializer): Result<TagUnionValue<T>, Error>{
+    class TagUnionVisitor extends Visitor<TagUnionValue<T>>{
+      constructor(private shape: T){
+        super();
+      }
+
+      override visitMap(map: MapAccess): Result<TagUnionValue<T>, Error>{
+        const r1 = map.nextKey(DESERIALIZE_STRING);
+        if(!r1.ok) return err(r1.error);
+        if(!r1.data.hasElement){
+          return err(SerdeError.code(
+            SerdeErrorCode.NoMatchingUnionVariant,
+            "Missing union tag",
+          ));
+        }
+
+        const tag = r1.data.element;
+        if(!Object.hasOwn(this.shape, tag)){
+          return err(SerdeError.code(
+            SerdeErrorCode.NoMatchingUnionVariant,
+            "Unknown union tag: " + tag,
+          ));
+        }
+
+        const valueSchema = this.shape[tag]!;
+        const r2 = map.nextValue((de) => deserializeSchema(valueSchema, de));
+        if(!r2.ok) return err(r2.error);
+
+        const extra = map.nextKey(DESERIALIZE_STRING);
+        if(!extra.ok) return err(extra.error);
+        if(extra.data.hasElement){
+          return err(SerdeError.code(
+            SerdeErrorCode.UnexpectedField,
+            "Unexpected field after union tag: " + extra.data.element,
+          ));
+        }
+
+        const value: Record<string, unknown> = {};
+        setObjectProperty(value, tag, r2.data);
+        return ok(value as TagUnionValue<T>);
+      }
+    }
+
+    return deserializer.deserializeMap(new TagUnionVisitor(this.shape));
+  }
+
+  private [schemaMissSymbol](): TagUnionValue<T> | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: TagUnionValue<T>){
+    return new DefaultSchema<TagUnionValue<T>, this>(this, value);
+  }
+
+  invalid(value: TagUnionValue<T>){
+    return new InvalidSchema(this, value);
+  }
+
+  error(cb: (value: unknown, error: Error) => TagUnionValue<T>){
+    return new ErrorSchema(this, cb);
+  }
+
+  serdeWith(serde: Serde<TagUnionValue<T>>){
+    return new SerdeSchema<this>(this, serde.ser, serde.de);
+  }
+}
+
+
+/**
+ * A union of object schemas routed by a literal discriminator field.
+ */
+type DiscriminatedUnionVariant = Schema<unknown> & {
+  readonly shape: Record<string, Schema>;
+};
+
+export class DiscriminatedUnionSchema<
+  T extends readonly DiscriminatedUnionVariant[],
+> implements Schema<Infer<T[number]>>{
+  _inferType!: Infer<T[number]>;
+  private readonly variants: ReadonlyMap<Primitive, T[number]>;
+
+  constructor(
+    public readonly discriminator: string,
+    variants: T,
+  ){
+    const table = new Map<Primitive, T[number]>();
+    for(const variant of variants){
+      if(!Object.hasOwn(variant.shape, discriminator)){
+        throw new TypeError(
+          "Discriminator field \"" + discriminator + "\" is missing from a variant schema",
+        );
+      }
+
+      const value = getDiscriminatorLiteral(variant.shape[discriminator]!);
+      if(table.has(value)){
+        throw new TypeError(
+          "Duplicate discriminator value in field \"" + discriminator + "\": " + String(value),
+        );
+      }
+      table.set(value, variant);
+    }
+
+    if(table.size === 0){
+      throw new TypeError("Discriminated union requires at least one variant");
+    }
+    this.variants = table;
+  }
+
+  private [schemaInspectSymbol](value: unknown): boolean{
+    const variant = this.findVariant(value);
+    return variant !== undefined && inspectSchema(variant, value);
+  }
+
+  private [schemaSerializeSymbol](
+    serializer: Serializer,
+    value: Infer<T[number]>,
+  ): Result<void, Error>{
+    const variant = this.findVariant(value);
+    if(variant === undefined){
+      return err(SerdeError.code(
+        SerdeErrorCode.NoMatchingUnionVariant,
+        "No variant matches discriminator field \"" + this.discriminator + "\"",
+      ));
+    }
+
+    return serializeSchema(variant, serializer, value as Infer<typeof variant>);
+  }
+
+  private [schemaDeserializeSymbol](
+    deserializer: Deserializer,
+  ): Result<Infer<T[number]>, Error>{
+    const record = deserializer.record();
+
+    class DiscriminatorVisitor extends Visitor<T[number]>{
+      constructor(
+        private discriminator: string,
+        private variants: ReadonlyMap<Primitive, T[number]>,
+      ){
+        super();
+      }
+
+      override visitMap(map: MapAccess): Result<T[number], Error>{
+        let discriminatorValue: unknown;
+        let found = false;
+
+        for(;;){
+          const key = map.nextKey(DESERIALIZE_STRING);
+          if(!key.ok) return err(key.error);
+          if(!key.data.hasElement) break;
+
+          const value = map.nextValue((de) => de.deserializeAny(ANY_VISITOR));
+          if(!value.ok) return err(value.error);
+          if(key.data.element === this.discriminator){
+            if(found){
+              return err(SerdeError.code(
+                SerdeErrorCode.UnexpectedField,
+                "Duplicate discriminator field: " + this.discriminator,
+              ));
+            }
+            found = true;
+            discriminatorValue = value.data;
+          }
+        }
+
+        if(!found){
+          return err(SerdeError.code(
+            SerdeErrorCode.NoMatchingUnionVariant,
+            "Missing discriminator field: " + this.discriminator,
+          ));
+        }
+
+        const variant = this.variants.get(discriminatorValue as Primitive);
+        if(variant === undefined){
+          return err(SerdeError.code(
+            SerdeErrorCode.NoMatchingUnionVariant,
+            "Unknown discriminator value: " + String(discriminatorValue),
+          ));
+        }
+        return ok(variant);
+      }
+    }
+
+    const variant = deserializer.deserializeMap(
+      new DiscriminatorVisitor(this.discriminator, this.variants),
+    );
+    if(!variant.ok) return variant;
+
+    record.restore();
+    return deserializeSchema(variant.data, deserializer);
+  }
+
+  private [schemaMissSymbol](): Infer<T[number]> | undefined{
+    return undefined;
+  }
+
+  private findVariant(value: unknown): T[number] | undefined{
+    if(!isRecordObject(value) || !Object.hasOwn(value, this.discriminator)){
+      return undefined;
+    }
+    return this.variants.get(
+      (value as Record<string, unknown>)[this.discriminator] as Primitive,
+    );
   }
 
   nullable(){
@@ -1810,7 +2149,12 @@ export class ErrorSchema<T extends Schema> implements Schema<T["_inferType"]>{
 }
 
 
-export function literal<T extends Primitive>(literal: T){
+export function literal(literal: undefined): UndefinedSchema;
+export function literal<T extends boolean>(literal: T): BoolLiteralSchema<T>;
+export function literal<T extends number>(literal: T): NumberLiteralSchema<T>;
+export function literal<T extends string>(literal: T): StringLiteralSchema<T>;
+export function literal<T extends Primitive>(literal: T): Schema<T>;
+export function literal(literal: Primitive){
   switch(typeof literal){
     case "undefined": return new UndefinedSchema();
     case "boolean": return new BoolLiteralSchema(literal);
@@ -1881,6 +2225,20 @@ export function map<K extends Schema, V extends Schema>(key: K, value: V){
 export function union<const T extends readonly [Schema, ...Schema[]]>(...variants: T){
   return new UnionSchema(variants);
 }
+/**
+ * Creates a union encoded as `{ [tag]: value }`.
+ */
+export function tagUnion<T extends Record<string, Schema>>(shape: T){
+  return new TagUnionSchema(shape);
+}
+/**
+ * Creates a discriminated union whose discriminator field uses a literal schema.
+ */
+export function discriminatedUnion<
+  const T extends readonly DiscriminatedUnionVariant[],
+>(discriminator: string, variants: T){
+  return new DiscriminatedUnionSchema(discriminator, variants);
+}
 
 
 function isReverseMappingKey(key: string): boolean{
@@ -1893,6 +2251,29 @@ function isRecordObject(value: unknown): value is Record<string, unknown>{
   }
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+function getTagUnionKey<T extends Record<string, Schema>>(
+  shape: T,
+  value: unknown,
+): keyof T | undefined{
+  if(!isRecordObject(value)) return undefined;
+  const keys = Object.keys(value);
+  if(keys.length !== 1) return undefined;
+
+  const tag = keys[0]!;
+  return Object.hasOwn(shape, tag) ? tag as keyof T : undefined;
+}
+
+function getDiscriminatorLiteral(schema: Schema): Primitive{
+  if(
+    schema instanceof StringLiteralSchema
+    || schema instanceof NumberLiteralSchema
+    || schema instanceof BoolLiteralSchema
+  ){
+    return schema.value;
+  }
+  throw new TypeError("Discriminator field must use literal()");
 }
 
 function cloneDefaultValue<T>(value: T): T{
