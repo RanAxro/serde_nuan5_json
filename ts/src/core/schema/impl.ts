@@ -27,6 +27,8 @@ import {
   DESERIALIZE_REGEXP,
 } from "../de/impl";
 
+const schemaFieldKeysSymbol: unique symbol = Symbol("serde-nuan5-json.schema.field-keys");
+
 
 export class AnySchema implements Schema<any>{
   _inferType!: any;
@@ -771,6 +773,13 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
     return this.fieldAlias;
   }
 
+  private [schemaFieldKeysSymbol](field: string): readonly string[]{
+    const rename = (this.fieldRename as Record<string, string | undefined>)[field];
+    const aliases = (this.fieldAlias as Record<string, readonly string[] | undefined>)[field]
+      ?? [];
+    return rename === undefined ? [field, ...aliases] : [rename, ...aliases];
+  }
+
   protected unknownValueKeys(value: unknown): string[]{
     if(value === null || typeof value !== "object" || Array.isArray(value)) return [];
     return Object.keys(value).filter(key => !Object.hasOwn(this.shape, key));
@@ -1387,23 +1396,45 @@ type DiscriminatedUnionVariant = Schema<unknown> & {
   readonly shape: Record<string, Schema>;
 };
 
+function getObjectSchemaFieldKeys(
+  schema: DiscriminatedUnionVariant,
+  field: string,
+): readonly string[]{
+  return (schema as unknown as {
+    [schemaFieldKeysSymbol](field: string): readonly string[];
+  })[schemaFieldKeysSymbol](field);
+}
+
 export class DiscriminatedUnionSchema<
   T extends readonly DiscriminatedUnionVariant[],
 > implements Schema<Infer<T[number]>>{
   _inferType!: Infer<T[number]>;
   private readonly variants: ReadonlyMap<Primitive, T[number]>;
+  private readonly discriminatorKeys: ReadonlySet<string>;
+  private readonly discriminatorKeysByVariant: ReadonlyMap<
+    T[number],
+    ReadonlySet<string>
+  >;
 
   constructor(
     public readonly discriminator: string,
     variants: T,
   ){
     const table = new Map<Primitive, T[number]>();
+    const discriminatorKeys = new Set<string>();
+    const discriminatorKeysByVariant = new Map<T[number], ReadonlySet<string>>();
     for(const variant of variants){
       if(!Object.hasOwn(variant.shape, discriminator)){
         throw new TypeError(
           "Discriminator field \"" + discriminator + "\" is missing from a variant schema",
         );
       }
+
+      const variantKeys = new Set(getObjectSchemaFieldKeys(variant, discriminator));
+      for(const key of variantKeys){
+        discriminatorKeys.add(key);
+      }
+      discriminatorKeysByVariant.set(variant, variantKeys);
 
       const value = getDiscriminatorLiteral(variant.shape[discriminator]!);
       if(table.has(value)){
@@ -1418,6 +1449,8 @@ export class DiscriminatedUnionSchema<
       throw new TypeError("Discriminated union requires at least one variant");
     }
     this.variants = table;
+    this.discriminatorKeys = discriminatorKeys;
+    this.discriminatorKeysByVariant = discriminatorKeysByVariant;
   }
 
   private [schemaInspectSymbol](value: unknown): boolean{
@@ -1449,13 +1482,18 @@ export class DiscriminatedUnionSchema<
       constructor(
         private discriminator: string,
         private variants: ReadonlyMap<Primitive, T[number]>,
+        private discriminatorKeys: ReadonlySet<string>,
+        private discriminatorKeysByVariant: ReadonlyMap<
+          T[number],
+          ReadonlySet<string>
+        >,
       ){
         super();
       }
 
       override visitMap(map: MapAccess): Result<T[number], Error>{
         let discriminatorValue: unknown;
-        let found = false;
+        let discriminatorKey: string | undefined;
 
         for(;;){
           const key = map.nextKey(DESERIALIZE_STRING);
@@ -1464,19 +1502,19 @@ export class DiscriminatedUnionSchema<
 
           const value = map.nextValue((de) => de.deserializeAny(ANY_VISITOR));
           if(!value.ok) return err(value.error);
-          if(key.data.element === this.discriminator){
-            if(found){
+          if(this.discriminatorKeys.has(key.data.element)){
+            if(discriminatorKey !== undefined){
               return err(SerdeError.code(
                 SerdeErrorCode.UnexpectedField,
                 "Duplicate discriminator field: " + this.discriminator,
               ));
             }
-            found = true;
+            discriminatorKey = key.data.element;
             discriminatorValue = value.data;
           }
         }
 
-        if(!found){
+        if(discriminatorKey === undefined){
           return err(SerdeError.code(
             SerdeErrorCode.NoMatchingUnionVariant,
             "Missing discriminator field: " + this.discriminator,
@@ -1490,12 +1528,25 @@ export class DiscriminatedUnionSchema<
             "Unknown discriminator value: " + String(discriminatorValue),
           ));
         }
+        const variantKeys = this.discriminatorKeysByVariant.get(variant);
+        if(variantKeys === undefined || !variantKeys.has(discriminatorKey)){
+          return err(SerdeError.code(
+            SerdeErrorCode.NoMatchingUnionVariant,
+            "Discriminator field \"" + discriminatorKey
+              + "\" does not match the selected variant",
+          ));
+        }
         return ok(variant);
       }
     }
 
     const variant = deserializer.deserializeMap(
-      new DiscriminatorVisitor(this.discriminator, this.variants),
+      new DiscriminatorVisitor(
+        this.discriminator,
+        this.variants,
+        this.discriminatorKeys,
+        this.discriminatorKeysByVariant,
+      ),
     );
     if(!variant.ok) return variant;
 

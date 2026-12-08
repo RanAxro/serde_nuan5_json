@@ -414,7 +414,11 @@ const Shape = discriminatedUnion("type", [
 ```
 
 Every variant must contain the discriminator field with a `literal()` schema,
-and discriminator values must be unique.
+and discriminator values must be unique. The `field` argument is the property
+name defined in each variant schema. During deserialization, the union also
+accepts names provided through that field's `alias()` mapping. When the field
+has a `rename()` mapping, only the renamed name and aliases are accepted; the
+original internal field name is excluded.
 
 ## NumericMap and sparse arrays
 

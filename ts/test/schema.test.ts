@@ -217,6 +217,66 @@ describe("discriminated union schema", () => {
     });
   });
 
+  it("finds renamed and aliased discriminator fields during deserialization", () => {
+    const renamedCircle = object({
+      type: literal("circle"),
+      radius: number(),
+    })
+      .rename({ type: "kind" })
+      .alias({ type: ["shapeType"] });
+    const renamedSquare = object({
+      type: literal("square"),
+      side: number(),
+    })
+      .rename({ type: "kind" })
+      .alias({ type: ["shapeType"] });
+    const schema = discriminatedUnion("type", [renamedCircle, renamedSquare]);
+
+    expect(Nuan5Json.deserialize(
+      '{"radius":2,"kind":"circle"}',
+      schema,
+    )).toEqual({
+      type: "circle",
+      radius: 2,
+    });
+    expect(Nuan5Json.deserialize(
+      '{"side":3,"shapeType":"square"}',
+      schema,
+    )).toEqual({
+      type: "square",
+      side: 3,
+    });
+    expect(Nuan5Json.serialize({ type: "circle", radius: 2 }, schema)).toBe(
+      '{"kind":"circle","radius":2}',
+    );
+    expect(Nuan5Json.tryDeserialize(
+      '{"type":"circle","radius":2}',
+      schema,
+    )).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.NoMatchingUnionVariant },
+    });
+  });
+
+  it("rejects ambiguous renamed discriminator fields", () => {
+    const schema = discriminatedUnion("type", [
+      object({ type: literal("circle") })
+        .rename({ type: "kind" })
+        .alias({ type: ["shapeType"] }),
+      object({ type: literal("square") })
+        .rename({ type: "kind" })
+        .alias({ type: ["shapeType"] }),
+    ]);
+
+    expect(Nuan5Json.tryDeserialize(
+      '{"kind":"circle","shapeType":"circle"}',
+      schema,
+    )).toMatchObject({
+      ok: false,
+      error: { code: SerdeErrorCode.UnexpectedField },
+    });
+  });
+
   it("rejects missing and unknown discriminator values", () => {
     expect(Nuan5Json.tryDeserialize('{"radius":2}', valueSchema)).toMatchObject({
       ok: false,
