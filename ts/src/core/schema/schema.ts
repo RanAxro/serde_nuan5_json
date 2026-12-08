@@ -1,14 +1,9 @@
-import type { Serializer, Serialize } from "../ser/ser";
-import type { Deserializer, Deserialize } from "../de/de";
-import type { Result } from "../error";
+import type { Serialize } from "../ser/ser";
+import type { Deserialize } from "../de/de";
 
 
 export interface Schema<TInfer = unknown>{
   _inferType: TInfer;
-  _inspect(value: unknown): boolean;
-  _serialize(serializer: Serializer, value: TInfer): Result<void, Error>;
-  _deserialize(deserializer: Deserializer): Result<TInfer, Error>;
-  _miss(): TInfer | undefined;
 }
 
 export interface Serde<T>{

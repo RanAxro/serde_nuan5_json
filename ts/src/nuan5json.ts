@@ -8,6 +8,7 @@ import {
 import { Nuan5JsonDeserializer } from "./de";
 import { ANY_VISITOR } from "./core/de/impl";
 import type { Schema } from "./core/schema/schema";
+import { deserializeSchema, serializeSchema } from "./core/schema/internal";
 import { err, ok, unwarp, type Result } from "./core/error";
 import { detectCircularReferences as detectCircularReferencesUtil } from "./utils/detect_circular_references";
 import { assert } from "./utils/assert";
@@ -72,7 +73,7 @@ export namespace Nuan5Json{
       options.sparseThreshold,
       options.invalidNumberFeature,
     );
-    const r1 = schema._serialize(serializer, value);
+    const r1 = serializeSchema(schema, serializer, value);
     if(!r1.ok) return err(r1.error);
 
     return ok(serializer.output);
@@ -141,7 +142,7 @@ export namespace Nuan5Json{
       options.allowInvalidNumber,
       options.sparseArrayMaxLength,
     );
-    const valueResult = schema._deserialize(de);
+    const valueResult = deserializeSchema(schema, de);
     if(!valueResult.ok) return valueResult;
 
     const endResult = de.end();

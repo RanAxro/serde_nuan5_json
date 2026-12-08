@@ -16,7 +16,7 @@ export {
 } from "./de";
 export * from "./core/de/de";
 export { type Result, type Ok, type Err, ok, err } from "./core/error";
-export * from "./core/schema/schema";
+export type { Schema, Serde, Infer, Primitive } from "./core/schema/schema";
 export * from "./core/schema/impl";
 export { Nuan5Json } from "./nuan5json";
 export {

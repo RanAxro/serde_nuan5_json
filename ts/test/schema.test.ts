@@ -35,6 +35,22 @@ enum MixedState {
 }
 
 
+describe("schema internals", () => {
+  it("does not expose internal operations by name", () => {
+    const schema = number();
+
+    // @ts-expect-error Internal schema operations are not part of the public API.
+    expect(schema._inspect).toBeUndefined();
+    // @ts-expect-error Internal schema operations are not part of the public API.
+    expect(schema._serialize).toBeUndefined();
+    // @ts-expect-error Internal schema operations are not part of the public API.
+    expect(schema._deserialize).toBeUndefined();
+    // @ts-expect-error Internal schema operations are not part of the public API.
+    expect(schema._miss).toBeUndefined();
+  });
+});
+
+
 describe("union schema", () => {
   const valueSchema = union(number(), date(), string());
 
