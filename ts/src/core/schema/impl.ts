@@ -840,6 +840,8 @@ export class ObjectSchema<T extends Record<string, Schema>> extends BaseObjectSc
 }
 
 export class LooseObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, LooseObjectValue<T>>{
+  declare _inferType: { [K in keyof T]: Infer<T[K]> } & Record<string, unknown>;
+
   protected override create(
     fieldRename: { readonly [K in keyof T]?: string },
     fieldAlias: { readonly [K in keyof T]?: readonly string[] },
@@ -869,6 +871,8 @@ export class LooseObjectSchema<T extends Record<string, Schema>> extends BaseObj
 }
 
 export class StrictObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, ObjectValue<T>>{
+  declare _inferType: { [K in keyof T]: Infer<T[K]> };
+
   protected override create(
     fieldRename: { readonly [K in keyof T]?: string },
     fieldAlias: { readonly [K in keyof T]?: readonly string[] },
