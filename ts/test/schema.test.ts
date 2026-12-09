@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { SerdeError, SerdeErrorCode } from "../src/core/error";
+import { deserializeSchema } from "../src/core/schema/internal";
 import {
   array,
   boolean,
@@ -22,6 +23,7 @@ import {
   tuple,
   union,
 } from "../src/core/schema/impl";
+import { Nuan5JsonDeserializer } from "../src/de";
 import { Nuan5Json } from "../src/nuan5json";
 
 enum NumericState {
@@ -328,6 +330,41 @@ describe("native enum schema", () => {
     expect(Nuan5Json.deserialize('"named"', mixedSchema)).toBe(MixedState.Named);
   });
 
+  it("uses specialized deserializers for homogeneous native enums", () => {
+    const numberDeserializer = new Nuan5JsonDeserializer("5");
+    const numberSpy = vi.spyOn(numberDeserializer, "deserializeNumber");
+    const numberAnySpy = vi.spyOn(numberDeserializer, "deserializeAny");
+
+    expect(deserializeSchema(enumOf(NumericState), numberDeserializer)).toEqual({
+      ok: true,
+      data: NumericState.Running,
+    });
+    expect(numberSpy).toHaveBeenCalledOnce();
+    expect(numberAnySpy).not.toHaveBeenCalled();
+
+    const stringDeserializer = new Nuan5JsonDeserializer('"idle"');
+    const stringSpy = vi.spyOn(stringDeserializer, "deserializeString");
+    const stringAnySpy = vi.spyOn(stringDeserializer, "deserializeAny");
+
+    expect(deserializeSchema(enumOf(StringState), stringDeserializer)).toEqual({
+      ok: true,
+      data: StringState.Idle,
+    });
+    expect(stringSpy).toHaveBeenCalledOnce();
+    expect(stringAnySpy).not.toHaveBeenCalled();
+
+    const mixedDeserializer = new Nuan5JsonDeserializer('"named"');
+    const mixedStringSpy = vi.spyOn(mixedDeserializer, "deserializeString");
+    const mixedAnySpy = vi.spyOn(mixedDeserializer, "deserializeAny");
+
+    expect(deserializeSchema(enumOf(MixedState), mixedDeserializer)).toEqual({
+      ok: true,
+      data: MixedState.Named,
+    });
+    expect(mixedStringSpy).toHaveBeenCalledOnce();
+    expect(mixedAnySpy).not.toHaveBeenCalled();
+  });
+
   it("rejects values that are not part of the enum", () => {
     const schema = enumOf(NumericState);
     const result = Nuan5Json.tryDeserialize("3", schema);
@@ -343,6 +380,40 @@ describe("native enum schema", () => {
 
 describe("enumeration schema", () => {
   const valueSchema = enumeration(["idle", "running", "stopped"] as const);
+
+  it("serializes and deserializes number values", () => {
+    const numberSchema = enumeration([1, 2, 3] as const);
+
+    expect(Nuan5Json.serialize(2, numberSchema)).toBe("2");
+
+    const value: 1 | 2 | 3 = Nuan5Json.deserialize("3", numberSchema);
+    expect(value).toBe(3);
+  });
+
+  it("uses specialized deserializers for each enum value type", () => {
+    const numberSchema = enumeration([1, 2, 3] as const);
+    const numberDeserializer = new Nuan5JsonDeserializer("2");
+    const numberSpy = vi.spyOn(numberDeserializer, "deserializeNumber");
+    const numberAnySpy = vi.spyOn(numberDeserializer, "deserializeAny");
+
+    expect(deserializeSchema(numberSchema, numberDeserializer)).toEqual({
+      ok: true,
+      data: 2,
+    });
+    expect(numberSpy).toHaveBeenCalledOnce();
+    expect(numberAnySpy).not.toHaveBeenCalled();
+
+    const stringDeserializer = new Nuan5JsonDeserializer('"running"');
+    const stringSpy = vi.spyOn(stringDeserializer, "deserializeString");
+    const stringAnySpy = vi.spyOn(stringDeserializer, "deserializeAny");
+
+    expect(deserializeSchema(valueSchema, stringDeserializer)).toEqual({
+      ok: true,
+      data: "running",
+    });
+    expect(stringSpy).toHaveBeenCalledOnce();
+    expect(stringAnySpy).not.toHaveBeenCalled();
+  });
 
   it("serializes and deserializes string values", () => {
     expect(Nuan5Json.serialize("running", valueSchema)).toBe('"running"');

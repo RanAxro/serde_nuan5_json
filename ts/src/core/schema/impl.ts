@@ -1867,9 +1867,13 @@ export type NativeEnumObject = Record<string, string | number>;
 export class NativeEnumSchema<const T extends NativeEnumObject> implements Schema<T[keyof T]>{
   _inferType!: T[keyof T];
   private readonly values: ReadonlySet<string | number>;
+  private readonly acceptsNumbers: boolean;
+  private readonly acceptsStrings: boolean;
 
   constructor(public readonly enumObject: T){
     const values = new Set<string | number>();
+    let acceptsNumbers = false;
+    let acceptsStrings = false;
     for(const key of Object.keys(enumObject)){
       const value = enumObject[key];
       if(value === undefined) continue;
@@ -1877,9 +1881,16 @@ export class NativeEnumSchema<const T extends NativeEnumObject> implements Schem
       // Numeric enums expose reverse mappings such as { 0: "Idle", Idle: 0 }.
       if(typeof value === "number" || !isReverseMappingKey(key)){
         values.add(value);
+        if(typeof value === "number"){
+          acceptsNumbers = true;
+        }else{
+          acceptsStrings = true;
+        }
       }
     }
     this.values = values;
+    this.acceptsNumbers = acceptsNumbers;
+    this.acceptsStrings = acceptsStrings;
   }
 
   private [schemaInspectSymbol](value: unknown): boolean{
@@ -1902,14 +1913,39 @@ export class NativeEnumSchema<const T extends NativeEnumObject> implements Schem
   }
 
   private [schemaDeserializeSymbol](deserializer: Deserializer): Result<T[keyof T], Error>{
-    const result = deserializer.deserializeAny(ANY_VISITOR);
-    if(!result.ok) return err(result.error);
-    if(inspectSchema(this, result.data)){
-      return ok(result.data as T[keyof T]);
+    if(this.acceptsNumbers){
+      const record = deserializer.record();
+      const result = deserializer.deserializeNumber(NUMBER_VISITOR);
+      if(result.ok){
+        if(inspectSchema(this, result.data)){
+          return ok(result.data as T[keyof T]);
+        }
+        return err(SerdeError.code(
+          SerdeErrorCode.UnexpectedValue,
+          "Expected Native Enum value, but: " + result.data,
+        ));
+      }
+      if(!isInvalidTypeError(result.error)) return err(result.error);
+      record.restore();
     }
+
+    if(this.acceptsStrings){
+      const result = deserializer.deserializeString(STRING_VISITOR);
+      if(result.ok){
+        if(inspectSchema(this, result.data)){
+          return ok(result.data as T[keyof T]);
+        }
+        return err(SerdeError.code(
+          SerdeErrorCode.UnexpectedValue,
+          "Expected Native Enum value, but: " + result.data,
+        ));
+      }
+      if(!isInvalidTypeError(result.error)) return err(result.error);
+    }
+
     return err(SerdeError.code(
       SerdeErrorCode.UnexpectedValue,
-      "Expected Native Enum value, but: " + String(result.data),
+      "Expected Native Enum value",
     ));
   }
 
@@ -1943,41 +1979,41 @@ export class NativeEnumSchema<const T extends NativeEnumObject> implements Schem
 }
 
 /**
- * A schema backed by a fixed set of string values.
+ * A schema backed by a fixed set of number values.
  *
- * When the input is declared `as const`, inference produces the union of its string literals.
+ * When the input is declared `as const`, inference produces the union of its number literals.
  */
-export class EnumSchema<const T extends readonly string[]> implements Schema<T[number]>{
+export class NumberEnumSchema<const T extends readonly number[]> implements Schema<T[number]>{
   _inferType!: T[number];
-  private readonly enumValues: ReadonlySet<string>;
+  private readonly enumValues: ReadonlySet<number>;
 
   constructor(public readonly values: T){
     this.enumValues = new Set(values);
   }
 
   private [schemaInspectSymbol](value: unknown): boolean{
-    return typeof value === "string" && this.enumValues.has(value);
+    return typeof value === "number" && this.enumValues.has(value);
   }
 
   private [schemaSerializeSymbol](serializer: Serializer, value: T[number]): Result<void, Error>{
     if(!inspectSchema(this, value)){
       return err(SerdeError.code(
         SerdeErrorCode.UnexpectedValue,
-        "Expected Enum value, but: " + String(value),
+        "Expected Number Enum value, but: " + String(value),
       ));
     }
-    return serializer.serializeString(value);
+    return serializer.serializeNumber(value);
   }
 
   private [schemaDeserializeSymbol](deserializer: Deserializer): Result<T[number], Error>{
-    const result = deserializer.deserializeString(STRING_VISITOR);
+    const result = deserializer.deserializeNumber(NUMBER_VISITOR);
     if(!result.ok) return err(result.error);
     if(inspectSchema(this, result.data)){
       return ok(result.data as T[number]);
     }
     return err(SerdeError.code(
       SerdeErrorCode.UnexpectedValue,
-      "Expected Enum value, but: " + result.data,
+      "Expected Number Enum value, but: " + result.data,
     ));
   }
 
@@ -2006,7 +2042,75 @@ export class EnumSchema<const T extends readonly string[]> implements Schema<T[n
   }
 
   serdeWith(serde: Serde<T[number]>){
-    return new SerdeSchema<EnumSchema<T>>(this, serde.ser, serde.de);
+    return new SerdeSchema<NumberEnumSchema<T>>(this, serde.ser, serde.de);
+  }
+}
+
+/**
+ * A schema backed by a fixed set of string values.
+ *
+ * When the input is declared `as const`, inference produces the union of its string literals.
+ */
+export class StringEnumSchema<const T extends readonly string[]> implements Schema<T[number]>{
+  _inferType!: T[number];
+  private readonly enumValues: ReadonlySet<string>;
+
+  constructor(public readonly values: T){
+    this.enumValues = new Set(values);
+  }
+
+  private [schemaInspectSymbol](value: unknown): boolean{
+    return typeof value === "string" && this.enumValues.has(value);
+  }
+
+  private [schemaSerializeSymbol](serializer: Serializer, value: T[number]): Result<void, Error>{
+    if(!inspectSchema(this, value)){
+      return err(SerdeError.code(
+        SerdeErrorCode.UnexpectedValue,
+        "Expected String Enum value, but: " + String(value),
+      ));
+    }
+    return serializer.serializeString(value);
+  }
+
+  private [schemaDeserializeSymbol](deserializer: Deserializer): Result<T[number], Error>{
+    const result = deserializer.deserializeString(STRING_VISITOR);
+    if(!result.ok) return err(result.error);
+    if(inspectSchema(this, result.data)){
+      return ok(result.data as T[number]);
+    }
+    return err(SerdeError.code(
+      SerdeErrorCode.UnexpectedValue,
+      "Expected String Enum value, but: " + result.data,
+    ));
+  }
+
+  private [schemaMissSymbol](): T[number] | undefined{
+    return undefined;
+  }
+
+  nullable(){
+    return new NullableSchema(this);
+  }
+
+  optional(){
+    return new OptionalSchema(this);
+  }
+
+  default(value: T[number]){
+    return new DefaultSchema<T[number], this>(this, value);
+  }
+
+  invalid(value: T[number]){
+    return new InvalidSchema(this, value);
+  }
+
+  error(cb: (value: unknown, error: Error) => T[number]){
+    return new ErrorSchema(this, cb);
+  }
+
+  serdeWith(serde: Serde<T[number]>){
+    return new SerdeSchema<StringEnumSchema<T>>(this, serde.ser, serde.de);
   }
 }
 
@@ -2287,8 +2391,12 @@ export function string(){
 export function enumOf<const T extends NativeEnumObject>(enumObject: T){
   return new NativeEnumSchema(enumObject);
 }
-export function enumeration<const T extends readonly string[]>(values: T){
-  return new EnumSchema(values);
+export function enumeration<const T extends readonly number[]>(values: T): NumberEnumSchema<T>;
+export function enumeration<const T extends readonly string[]>(values: T): StringEnumSchema<T>;
+export function enumeration(values: readonly number[] | readonly string[]){
+  return typeof values[0] === "number"
+    ? new NumberEnumSchema(values as readonly number[])
+    : new StringEnumSchema(values as readonly string[]);
 }
 export function none(){
   return new NullSchema();
@@ -2347,6 +2455,14 @@ export function discriminatedUnion<
 
 function isReverseMappingKey(key: string): boolean{
   return key !== "" && !Number.isNaN(Number(key));
+}
+
+function isInvalidTypeError(error: Error): boolean{
+  const typedError = error as Error & {
+    expected?: unknown;
+    unexpected?: unknown;
+  };
+  return typedError.expected !== undefined && typedError.unexpected !== undefined;
 }
 
 function isRecordObject(value: unknown): value is Record<string, unknown>{

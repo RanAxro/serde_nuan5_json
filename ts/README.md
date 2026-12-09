@@ -260,6 +260,7 @@ Schemas are ordinary composable values. The inferred type is available through
 | `any()`                   | `any`                   |
 | `unknown()`               | `unknown`               |
 | `literal(value)`          | Literal type of `value` |
+| `enumeration([1, 2])`     | `1` or `2`              |
 | `enumeration(["a", "b"])` | `"a"` or `"b"`          |
 | `enumOf(SomeEnum)`        | Native enum value union |
 
