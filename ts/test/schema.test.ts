@@ -611,6 +611,70 @@ describe("object schema", () => {
 
     expect(() => base.extend({ name: string() })).toThrow(/key conflict/i);
   });
+
+  it("extends loose object schemas while preserving unknown fields", () => {
+    const base = looseObject({
+      id: number(),
+    }).rename({ id: "ID" });
+    const extended = base.extend({
+      name: string(),
+    });
+    const value: {
+      id: number;
+      name: string;
+      [key: string]: unknown;
+    } = Nuan5Json.deserialize(
+      '{"ID":1,"name":"Ran","extra":true}',
+      extended,
+    );
+
+    expect(value).toEqual({
+      id: 1,
+      name: "Ran",
+      extra: true,
+    });
+    expect(Nuan5Json.serialize(value, extended)).toBe(
+      '{"ID":1,"name":"Ran","extra":true}',
+    );
+    expect(Object.hasOwn(base.shape, "name")).toBe(false);
+  });
+
+  it("extends strict object schemas while rejecting unknown fields", () => {
+    const extended = strictObject({
+      id: number(),
+    })
+      .alias({ id: ["ID"] })
+      .extend({
+        name: string(),
+      });
+    const value: {
+      id: number;
+      name: string;
+    } = Nuan5Json.deserialize('{"ID":1,"name":"Ran"}', extended);
+
+    expect(value).toEqual({ id: 1, name: "Ran" });
+    expect(
+      Nuan5Json.tryDeserialize('{"ID":1,"name":"Ran","extra":true}', extended).ok,
+    ).toBe(false);
+  });
+
+  it("extends strict schemas created with denyUnknownFields", () => {
+    const extended = object({
+      id: number(),
+    })
+      .denyUnknownFields()
+      .extend({
+        name: string(),
+      });
+
+    expect(Nuan5Json.deserialize('{"id":1,"name":"Ran"}', extended)).toEqual({
+      id: 1,
+      name: "Ran",
+    });
+    expect(
+      Nuan5Json.tryDeserialize('{"id":1,"name":"Ran","extra":true}', extended).ok,
+    ).toBe(false);
+  });
 });
 
 describe("default values", () => {

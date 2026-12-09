@@ -551,6 +551,13 @@ type MergeObjectShape<
     K extends keyof T ? T[K] :
     never;
 };
+type ExtendedObjectSchema<
+  T extends Record<string, Schema>,
+  U extends Record<string, Schema>,
+> =
+  | ObjectSchema<MergeObjectShape<T, U>>
+  | LooseObjectSchema<MergeObjectShape<T, U>>
+  | StrictObjectSchema<MergeObjectShape<T, U>>;
 
 export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> implements Schema<V>{
   _inferType!: V;
@@ -773,6 +780,17 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
     return this.fieldAlias;
   }
 
+  protected extendShape<const U extends Record<string, Schema>>(shape: U){
+    type ExtendedShape = MergeObjectShape<T, U>;
+    const extendedShape = { ...this.shape, ...shape } as ExtendedShape;
+
+    return {
+      shape: extendedShape,
+      fieldRename: this.fieldRename as ObjectFieldRename<ExtendedShape>,
+      fieldAlias: this.fieldAlias as ObjectFieldAlias<ExtendedShape>,
+    };
+  }
+
   private [schemaFieldKeysSymbol](field: string): readonly string[]{
     const rename = (this.fieldRename as Record<string, string | undefined>)[field];
     const aliases = (this.fieldAlias as Record<string, readonly string[] | undefined>)[field]
@@ -784,6 +802,10 @@ export abstract class BaseObjectSchema<T extends Record<string, Schema>, V> impl
     if(value === null || typeof value !== "object" || Array.isArray(value)) return [];
     return Object.keys(value).filter(key => !Object.hasOwn(this.shape, key));
   }
+
+  abstract extend<const U extends Record<string, Schema>>(
+    shape: U,
+  ): ExtendedObjectSchema<T, U>;
 
   protected abstract create(
     fieldRename: { readonly [K in keyof T]?: string },
@@ -807,14 +829,13 @@ export class ObjectSchema<T extends Record<string, Schema>> extends BaseObjectSc
   /**
    * Creates a new object schema with the supplied fields added or replaced.
    */
-  extend<const U extends Record<string, Schema>>(shape: U){
-    type ExtendedShape = MergeObjectShape<T, U>;
-    const extendedShape = { ...this.shape, ...shape } as ExtendedShape;
+  override extend<const U extends Record<string, Schema>>(shape: U){
+    const extended = this.extendShape(shape);
 
-    return new ObjectSchema<ExtendedShape>(
-      extendedShape,
-      this.getFieldRename() as ObjectFieldRename<ExtendedShape>,
-      this.getFieldAlias() as ObjectFieldAlias<ExtendedShape>,
+    return new ObjectSchema<typeof extended.shape>(
+      extended.shape,
+      extended.fieldRename,
+      extended.fieldAlias,
     );
   }
 
@@ -841,6 +862,19 @@ export class ObjectSchema<T extends Record<string, Schema>> extends BaseObjectSc
 
 export class LooseObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, LooseObjectValue<T>>{
   declare _inferType: { [K in keyof T]: Infer<T[K]> } & Record<string, unknown>;
+
+  /**
+   * Creates a new loose object schema with the supplied fields added or replaced.
+   */
+  override extend<const U extends Record<string, Schema>>(shape: U){
+    const extended = this.extendShape(shape);
+
+    return new LooseObjectSchema<typeof extended.shape>(
+      extended.shape,
+      extended.fieldRename,
+      extended.fieldAlias,
+    );
+  }
 
   protected override create(
     fieldRename: { readonly [K in keyof T]?: string },
@@ -872,6 +906,19 @@ export class LooseObjectSchema<T extends Record<string, Schema>> extends BaseObj
 
 export class StrictObjectSchema<T extends Record<string, Schema>> extends BaseObjectSchema<T, ObjectValue<T>>{
   declare _inferType: { [K in keyof T]: Infer<T[K]> };
+
+  /**
+   * Creates a new strict object schema with the supplied fields added or replaced.
+   */
+  override extend<const U extends Record<string, Schema>>(shape: U){
+    const extended = this.extendShape(shape);
+
+    return new StrictObjectSchema<typeof extended.shape>(
+      extended.shape,
+      extended.fieldRename,
+      extended.fieldAlias,
+    );
+  }
 
   protected override create(
     fieldRename: { readonly [K in keyof T]?: string },

@@ -315,8 +315,10 @@ const user = Nuan5Json.deserialize('{"ID":1,"nickname":"Ran"}', UserSchema);
   existing entries.
 - `alias` adds additional names accepted during deserialization.
 - `denyUnknownFields()` converts the schema to a strict object schema.
-- `extend(shape)` is available on plain `object()` schemas and adds or replaces
-  fields without mutating the original schema.
+- `extend(shape)` adds or replaces fields without mutating the original schema
+  and is available on `object()`, `looseObject()`, and `strictObject()` schemas.
+  The extended schema keeps its unknown-field strategy and existing field
+  renames and aliases.
 
 ### Optional, nullable, and default values
 
