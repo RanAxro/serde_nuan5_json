@@ -21,6 +21,8 @@ support described below are available with the normal dependency.
 | NumericMap with integer keys | Available | Integer-keyed maps are emitted as `[:key:value,...]` automatically |
 | Negative integer NumericMap keys | Available | Use a signed key type such as `i32` or `i64` |
 | Decimal and exponent NumericMap keys | Partial | Numeric key input can be parsed into a compatible key type, but automatic NumericMap output is guaranteed for integer-keyed maps |
+| Untyped `Value` provided by this crate | Available | Supports `Object` and `NumericMap`, owned and borrowed deserialization, `Eq`, and `Hash` |
+| Conversion between Rust values and `Value` | Available | `value::to_value` and `value::from_value` |
 | Regular JSON arrays and `Vec<T>` | Available | Both `[...]` and empty `{}` can be read |
 | Sparse arrays | Available via maps | Deserialize to `BTreeMap<K, V>` or `HashMap<K, V>`; see below |
 | Empty arrays and maps encoded as `{}` | Available | `[]` and `[:]` remain valid input |
@@ -30,7 +32,6 @@ support described below are available with the normal dependency.
 | Configurable `NaN`/`Infinity` output modes | Unavailable | Non-finite floats are serialized as `null` |
 | Permissive invalid-number input | Unavailable | `NaN`, `Infinity`, leading zeros, leading `+`, and hexadecimal numbers are rejected |
 | Configurable recursion depth | Unavailable | The deserializer uses a fixed limit of 128 nested containers |
-| Untyped `Value` provided by this crate | Unavailable | Define a concrete type with `Deserialize`, or use a separate `serde_json::Value` dependency |
 | Reader/writer and streaming APIs | Unavailable | Input and output currently use `&str` and `String`/`Vec<u8>` |
 
 In particular, the sparse-array heuristics described in the format
@@ -97,6 +98,8 @@ unspecified.
 | `ser::to_vec(value)` | Serialize compactly to `Vec<u8>` |
 | `ser::to_vec_pretty(value)` | Serialize pretty output to `Vec<u8>` |
 | `de::from_str(text)` | Deserialize a complete input string |
+| `value::to_value(value)` | Serialize a Serde value into a `Value` |
+| `value::from_value(value)` | Deserialize a `T` from an owned `Value` |
 
 The normal pattern is to define your data model first:
 
@@ -110,9 +113,55 @@ struct Player {
 }
 ```
 
-The Rust crate does not export its own JSON-like `Value` type. A concrete
-Serde model keeps the data shape explicit and avoids duplicating `serde_json`'s
-dynamic value API.
+Both approaches are supported:
+
+* derive `Serialize` and `Deserialize` on concrete Rust types when the schema
+  is known;
+* use `serde_nuan5_json::value::Value` when the document shape is dynamic.
+
+## Dynamic `Value`
+
+`Value` represents an untyped nuan5json document:
+
+| Variant | nuan5json representation |
+| --- | --- |
+| `Null` | `null` |
+| `Bool` | `true` / `false` |
+| `Number` | Integer or finite floating-point number |
+| `String` | String |
+| `Array` | `[...]` |
+| `Object` | String-keyed object `{...}` |
+| `NumericMap` | Numeric-keyed map `[:key:value,...]` |
+
+Parse a document directly into `Value`:
+
+```rust
+use serde_nuan5_json::{de, value::Value};
+
+let object: Value =
+    de::from_str(r#"{"name":"Ran","level":42}"#).expect("parse object");
+assert!(matches!(object, Value::Object(_)));
+
+let numeric_map: Value =
+    de::from_str(r#"[:1:"first",40:"answer"]"#).expect("parse NumericMap");
+assert!(matches!(numeric_map, Value::NumericMap(_)));
+```
+
+Convert between a Rust value and `Value`:
+
+```rust
+use serde_nuan5_json::value::{self, Value};
+
+let value = value::to_value(vec![1_u32, 2, 3]).expect("create Value");
+assert!(matches!(value, Value::Array(_)));
+
+let decoded: Vec<u32> = value::from_value(value).expect("deserialize Value");
+assert_eq!(decoded, vec![1, 2, 3]);
+```
+
+`Value::Object` uses a `HashMap<String, Value>`. `Value::NumericMap` uses a
+`HashMap<serde_nuan5_json::value::number::Number, Value>`. Both hash-map variants
+compare and hash without depending on iteration order.
 
 ## NumericMap
 
@@ -248,6 +297,9 @@ version 1:
 * use `Vec<T>` for contiguous arrays;
 * use a map for sparse arrays;
 * no wrapper type is needed to turn integer-keyed maps into NumericMaps.
+* use `serde_nuan5_json::value::Value` for untyped documents; it preserves the
+  distinction between string-keyed `Object` values and numeric-keyed
+  `NumericMap` values.
 
 ## License
 

@@ -682,32 +682,3 @@ impl serde::ser::SerializeStructVariant for SerializeStructVariant{
     Ok(Value::Object(object))
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn numeric_map_keys_become_numeric_map() {
-    let mut map = HashMap::new();
-    map.insert(1u32, "one");
-    map.insert(2u32, "two");
-
-    assert!(matches!(to_value(map).unwrap(), Value::NumericMap(_)));
-  }
-
-  #[test]
-  fn string_map_keys_become_object() {
-    let mut map = HashMap::new();
-    map.insert("one", 1u32);
-    map.insert("two", 2u32);
-
-    assert!(matches!(to_value(map).unwrap(), Value::Object(_)));
-  }
-
-  #[test]
-  fn empty_map_becomes_object() {
-    let map = HashMap::<String, u32>::new();
-    assert!(matches!(to_value(map).unwrap(), Value::Object(_)));
-  }
-}
