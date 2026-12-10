@@ -1298,8 +1298,6 @@ export class Nuan5JsonMapAccess extends MapAccess{
   }
 
   protected skipArrayNullElement(): Result<void, Error>{
-    if(this.kind !== TableKind.Array) return ok(void 0);
-
     for(;;){
       const c = this.de.parseWhitespace();
       if(c !== CHAR.n) return ok(void 0);
@@ -1319,14 +1317,6 @@ export class Nuan5JsonMapAccess extends MapAccess{
 
       this.de.discard();
       this.index += 1;
-
-      const element = this.de.parseWhitespace();
-      if(element === null){
-        return err(this.de.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingValue));
-      }
-      if(element === CHAR.CloseBracket){
-        return err(this.de.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
-      }
     }
   }
 
