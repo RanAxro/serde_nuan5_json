@@ -781,6 +781,313 @@ export class Nuan5JsonDeserializer extends Deserializer{
     return err(this.peekError(Nuan5JsonSerdeErrorCode.TrailingCharacters));
   }
   
+  // ignore
+  ignoreValue(): Result<void, Error>{
+    const stack: number[] = [];
+    let enclosing: number | null = null;
+
+    for(;;){
+      const r1 = this.expectParseWhitespace();
+      if(!r1.ok) return err(r1.error);
+      const c = r1.data;
+      let frame: number | null;
+
+      switch(c){
+        case CHAR.n: {
+          this.discard();
+          const r2 = this.parseIdent("ull");
+          if(!r2.ok) return err(r2.error);
+          frame = null;
+          break;
+        }
+        case CHAR.t: {
+          this.discard();
+          const r2 = this.parseIdent("rue");
+          if(!r2.ok) return err(r2.error);
+          frame = null;
+          break;
+        }
+        case CHAR.f: {
+          this.discard();
+          const r2 = this.parseIdent("alse");
+          if(!r2.ok) return err(r2.error);
+          frame = null;
+          break;
+        }
+        case CHAR.Hypen: {
+          this.discard();
+          const r2 = this.ignoreInteger();
+          if(!r2.ok) return err(r2.error);
+          frame = null;
+          break;
+        }
+        case CHAR.Quote: {
+          this.discard();
+          const r2 = this.ignoreString();
+          if(!r2.ok) return err(r2.error);
+          frame = null;
+          break;
+        }
+        case CHAR.OpenBracket:
+        case CHAR.OpenBrace: {
+          if(enclosing !== null) stack.push(enclosing);
+          enclosing = null;
+          this.discard();
+
+          if(c === CHAR.OpenBracket && this.parseWhitespace() === CHAR.Colon){
+            const r2 = this.ignoreNumericMap();
+            if(!r2.ok) return err(r2.error);
+            frame = null;
+          }else{
+            frame = c;
+          }
+          break;
+        }
+        default: {
+          if(c < 128 && IS_DIGIT_CHAR[c]){
+            const r2 = this.ignoreInteger();
+            if(!r2.ok) return err(r2.error);
+            frame = null;
+          }else{
+            return err(this.peekError(Nuan5JsonSerdeErrorCode.ExpectedSomeValue));
+          }
+        }
+      }
+
+      let acceptComma: boolean;
+      let currentFrame: number;
+      if(frame !== null){
+        acceptComma = false;
+        currentFrame = frame;
+      }else if(enclosing !== null){
+        acceptComma = true;
+        currentFrame = enclosing;
+      }else{
+        const outer = stack.pop();
+        if(outer === undefined) return ok(void 0);
+        acceptComma = true;
+        currentFrame = outer;
+      }
+
+      for(;;){
+        const next = this.parseWhitespace();
+        if(next === null){
+          return err(this.peekError(
+            currentFrame === CHAR.OpenBracket
+              ? Nuan5JsonSerdeErrorCode.EofWhileParsingArray
+              : Nuan5JsonSerdeErrorCode.EofWhileParsingObject,
+          ));
+        }
+        if(acceptComma && next === CHAR.Comma){
+          this.discard();
+          break;
+        }
+        if(
+          (currentFrame === CHAR.OpenBracket && next === CHAR.CloseBracket)
+          || (currentFrame === CHAR.OpenBrace && next === CHAR.CloseBrace)
+        ){
+          this.discard();
+          const outer = stack.pop();
+          if(outer === undefined) return ok(void 0);
+          currentFrame = outer;
+          acceptComma = true;
+          continue;
+        }
+        if(acceptComma){
+          return err(this.peekError(
+            currentFrame === CHAR.OpenBracket
+              ? Nuan5JsonSerdeErrorCode.ExpectedArrayCommaOrEnd
+              : Nuan5JsonSerdeErrorCode.ExpectedObjectCommaOrEnd,
+          ));
+        }
+        break;
+      }
+
+      if(currentFrame === CHAR.OpenBrace){
+        const key = this.parseWhitespace();
+        if(key === null){
+          return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingObject));
+        }
+        if(key !== CHAR.Quote){
+          return err(this.peekError(Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber));
+        }
+        this.discard();
+
+        const r2 = this.ignoreString();
+        if(!r2.ok) return err(r2.error);
+
+        const colon = this.parseObjectColon();
+        if(!colon.ok) return err(colon.error);
+      }
+
+      enclosing = currentFrame;
+    }
+  }
+
+  ignoreInteger(): Result<void, Error>{
+    const r1 = this.expectNext();
+    if(!r1.ok) return err(r1.error);
+    const c = r1.data;
+
+    if(c === CHAR.Num0){
+      const cc = this.peek();
+      if(cc !== null && cc < 128 && IS_DIGIT_CHAR[cc]){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+      }
+    }else if(c >= CHAR.Num1 && c <= CHAR.Num9){
+      for(;;){
+        const cc = this.peek();
+        if(cc === null || cc >= 128 || !IS_DIGIT_CHAR[cc]) break;
+        this.discard();
+      }
+    }else{
+      return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+
+    const next = this.peek();
+    if(next === CHAR.Dot) return this.ignoreDecimal();
+    if(next === CHAR.e || next === CHAR.E) return this.ignoreExponent();
+    return ok(void 0);
+  }
+
+  ignoreDecimal(): Result<void, Error>{
+    this.discard();
+
+    let atLeastOneDigit = false;
+    for(;;){
+      const c = this.peek();
+      if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]) break;
+      this.discard();
+      atLeastOneDigit = true;
+    }
+
+    if(!atLeastOneDigit){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+
+    const next = this.peek();
+    if(next === CHAR.e || next === CHAR.E) return this.ignoreExponent();
+    return ok(void 0);
+  }
+
+  ignoreExponent(): Result<void, Error>{
+    this.discard();
+
+    const sign = this.peek();
+    if(sign === CHAR.Plus || sign === CHAR.Hypen) this.discard();
+
+    const r1 = this.expectNext();
+    if(!r1.ok) return err(r1.error);
+    if(r1.data < 128 && IS_DIGIT_CHAR[r1.data]){
+      for(;;){
+        const c = this.peek();
+        if(c === null || c >= 128 || !IS_DIGIT_CHAR[c]) break;
+        this.discard();
+      }
+      return ok(void 0);
+    }
+    return err(this.error(Nuan5JsonSerdeErrorCode.InvalidNumber));
+  }
+
+  ignoreNumericMap(): Result<void, Error>{
+    this.discard();
+
+    const first = this.parseWhitespace();
+    if(first === null){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingNumericMap));
+    }
+    if(first === CHAR.CloseBracket){
+      this.discard();
+      return ok(void 0);
+    }
+
+    for(;;){
+      const key = this.parseWhitespace();
+      if(key === null){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingNumericMap));
+      }
+      if(key === CHAR.Hypen){
+        this.discard();
+        const r1 = this.ignoreInteger();
+        if(!r1.ok) return err(r1.error);
+      }else if(key < 128 && IS_DIGIT_CHAR[key]){
+        const r1 = this.ignoreInteger();
+        if(!r1.ok) return err(r1.error);
+      }else{
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.ExpectedNumericKey));
+      }
+
+      const colon = this.parseNumericMapColon();
+      if(!colon.ok) return err(colon.error);
+
+      const value = this.ignoreValue();
+      if(!value.ok) return err(value.error);
+
+      const next = this.parseWhitespace();
+      if(next === null){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingNumericMap));
+      }
+      if(next === CHAR.CloseBracket){
+        this.discard();
+        return ok(void 0);
+      }
+      if(next === CHAR.Comma){
+        this.discard();
+        if(this.parseWhitespace() === CHAR.CloseBracket){
+          return err(this.peekError(Nuan5JsonSerdeErrorCode.TrailingComma));
+        }
+      }else{
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.ExpectedObjectCommaOrEnd));
+      }
+    }
+  }
+
+  ignoreString(): Result<void, Error>{
+    for(;;){
+      const c = this.peek();
+      if(c === null){
+        return err(this.peekError(Nuan5JsonSerdeErrorCode.EofWhileParsingString));
+      }
+      if(c === CHAR.Quote){
+        this.discard();
+        return ok(void 0);
+      }
+      if(c === CHAR.Backslash){
+        this.discard();
+        const r1 = this.ignoreEscape();
+        if(!r1.ok) return err(r1.error);
+        continue;
+      }
+      if(c < CHAR.SPACE){
+        return err(this.error(Nuan5JsonSerdeErrorCode.ControlCharacterWhileParsingString));
+      }
+      this.discard();
+    }
+  }
+
+  ignoreEscape(): Result<void, Error>{
+    const r1 = this.expectNext();
+    if(!r1.ok) return err(r1.error);
+
+    switch(r1.data){
+      case CHAR.Quote:
+      case CHAR.Backslash:
+      case CHAR.Solidus:
+      case CHAR.b:
+      case CHAR.f:
+      case CHAR.n:
+      case CHAR.r:
+      case CHAR.t:
+        return ok(void 0);
+      case CHAR.u: {
+        const r2 = this.parseHexEscape();
+        if(!r2.ok) return err(r2.error);
+        return ok(void 0);
+      }
+      default:
+        return err(this.error(Nuan5JsonSerdeErrorCode.InvalidEscape));
+    }
+  }
   
 
   override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{

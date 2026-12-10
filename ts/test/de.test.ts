@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { Nuan5Json } from "../src/nuan5json";
+import { Nuan5JsonDeserializer } from "../src/de";
 import { array, bigint, date, literal, map, number, regExp, string } from "../src/core/schema/impl";
 import { SerdeError, SerdeErrorCode } from "../src/core/error";
 import { Nuan5JsonSerdeErrorCode } from "../src/error";
+
+function ignoreValue(input: string){
+  const deserializer = new Nuan5JsonDeserializer(input);
+  const result = deserializer.ignoreValue();
+  if(!result.ok) return result;
+  return deserializer.end();
+}
 
 describe("deserialize", () => {
   it("deserialize array", () => {
@@ -312,6 +320,44 @@ describe("deserialize", () => {
         expect(result.error).toMatchObject({
           code: SerdeErrorCode.UnexpectedValue,
         });
+      }
+    }
+  });
+
+  it("ignores nested values according to the Rust implementation", () => {
+    const inputs = [
+      "null",
+      "true",
+      "false",
+      "-12.5e+2",
+      '"\\uD800"',
+      '[1,{"x":[true,null]},[:1:{"a":2},2:[3]]]',
+      '{"a":[:1:[2,3]],"b":"text"}',
+    ];
+
+    for(const input of inputs){
+      expect(ignoreValue(input)).toEqual({ ok: true, data: undefined });
+    }
+  });
+
+  it("rejects malformed values while ignoring", () => {
+    const cases: Array<[string, Nuan5JsonSerdeErrorCode]> = [
+      ["1.", Nuan5JsonSerdeErrorCode.InvalidNumber],
+      ["01", Nuan5JsonSerdeErrorCode.InvalidNumber],
+      ["[1 2]", Nuan5JsonSerdeErrorCode.ExpectedArrayCommaOrEnd],
+      ['{"a" 1}', Nuan5JsonSerdeErrorCode.ExpectedColon],
+      ['{"a":1,}', Nuan5JsonSerdeErrorCode.KeyMustBeAStringOrANumber],
+      ["[:1:2,]", Nuan5JsonSerdeErrorCode.TrailingComma],
+      ["[", Nuan5JsonSerdeErrorCode.EofWhileParsingArray],
+      ['"line\nbreak"', Nuan5JsonSerdeErrorCode.ControlCharacterWhileParsingString],
+      ['"\\x"', Nuan5JsonSerdeErrorCode.InvalidEscape],
+    ];
+
+    for(const [input, code] of cases){
+      const result = ignoreValue(input);
+      expect(result.ok).toBe(false);
+      if(!result.ok){
+        expect(result.error).toMatchObject({ code });
       }
     }
   });
