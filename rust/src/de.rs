@@ -986,7 +986,7 @@ impl<'a> Deserializer<'a>{
     }
   }
 
-  fn parse_id_map_colon(&mut self) -> Result<(), Error>{
+  fn parse_numeric_map_colon(&mut self) -> Result<(), Error>{
     self.parse_object_colon()
   }
 
@@ -1020,7 +1020,7 @@ impl<'a> Deserializer<'a>{
     }
   }
 
-  fn end_id_map(&mut self) -> Result<(), Error>{
+  fn end_numeric_map(&mut self) -> Result<(), Error>{
     match self.parse_whitespace(){
       Some(b']') => {
         self.discard();
@@ -1256,7 +1256,7 @@ impl<'a> Deserializer<'a>{
         None => return Err(self.peek_error(ErrorCode::EofWhileParsingIdMap)),
       }
 
-      self.parse_id_map_colon()?;
+      self.parse_numeric_map_colon()?;
       self.ignore_value()?;
 
       match self.parse_whitespace(){
@@ -1412,14 +1412,14 @@ impl<'de> de::Deserializer<'de> for &mut Deserializer<'de>{
       }
       b'[' => {
         self.discard();
-        match self.expect_peek()?{
+        match self.expect_parse_whitespace()?{
           b':' => {
             check_recursion!{
               self.discard();
-              let ret = visitor.visit_map(MapAccess::new(self, TableKind::IdMap));
+              let ret = visitor.visit_map(MapAccess::new(self, TableKind::NumericMap));
             }
 
-            match (ret, self.end_id_map()){
+            match (ret, self.end_numeric_map()){
               (Ok(ret), Ok(())) => Ok(ret),
               (Err(err), _) | (_, Err(err)) => Err(err),
             }
@@ -1590,14 +1590,14 @@ impl<'de> de::Deserializer<'de> for &mut Deserializer<'de>{
     match self.expect_parse_whitespace()?{
       b'[' => {
         self.discard();
-        match self.expect_peek()?{
+        match self.expect_parse_whitespace()?{
           b':' => {
             check_recursion!{
               self.discard();
-              let ret = visitor.visit_seq(SeqAccess::new(self, TableKind::IdMap));
+              let ret = visitor.visit_seq(SeqAccess::new(self, TableKind::NumericMap));
             }
 
-            match (ret, self.end_id_map()){
+            match (ret, self.end_numeric_map()){
               (Ok(ret), Ok(())) => Ok(ret),
               (Err(err), _) | (_, Err(err)) => Err(err),
             }
@@ -1654,14 +1654,14 @@ impl<'de> de::Deserializer<'de> for &mut Deserializer<'de>{
     match self.expect_parse_whitespace()?{
       b'[' => {
         self.discard();
-        match self.expect_peek()?{
+        match self.expect_parse_whitespace()?{
           b':' => {
             check_recursion!{
               self.discard();
-              let ret = visitor.visit_map(MapAccess::new(self, TableKind::IdMap));
+              let ret = visitor.visit_map(MapAccess::new(self, TableKind::NumericMap));
             }
 
-            match (ret, self.end_id_map()){
+            match (ret, self.end_numeric_map()){
               (Ok(ret), Ok(())) => Ok(ret),
               (Err(err), _) | (_, Err(err)) => Err(err),
             }
@@ -1780,7 +1780,7 @@ impl<'de> de::Deserializer<'de> for &mut Deserializer<'de>{
 enum TableKind{
   Array,
   Object,
-  IdMap,
+  NumericMap,
 }
 impl TableKind{
   #[inline]
@@ -1788,7 +1788,7 @@ impl TableKind{
     match self{
       TableKind::Array => b']',
       TableKind::Object => b'}',
-      TableKind::IdMap => b']',
+      TableKind::NumericMap => b']',
     }
   }
 }
@@ -1876,6 +1876,29 @@ impl<'de, 'a> de::MapAccess<'de> for MapAccess<'de, 'a>{
   where
     K: de::DeserializeSeed<'de>,
   {
+    fn skip_array_null_element(map: &mut MapAccess) -> Result<(), Error>{
+      loop{
+        return match map.de.parse_whitespace(){
+          Some(b'n') => {
+            map.de.discard();
+            map.de.parse_ident(b"ull")?;
+
+            match map.de.parse_whitespace(){
+              Some(b']') => Ok(()),
+              Some(b',') => {
+                map.de.discard();
+                map.index += 1;
+                Ok(())
+              },
+              None => Err(map.de.peek_error(ErrorCode::EofWhileParsingArray)),
+              _ => Err(map.de.peek_error(ErrorCode::ExpectedArrayCommaOrEnd)),
+            }
+          },
+          _ => Ok(()),
+        }
+      }
+    }
+
     fn has_next_key(map: &mut MapAccess) -> Result<bool, Error>{
       let peek = match map.de.parse_whitespace(){
         Some(b) => b,
@@ -1893,6 +1916,7 @@ impl<'de, 'a> de::MapAccess<'de> for MapAccess<'de, 'a>{
         map.de.discard();
         match map.kind{
           TableKind::Array => {
+            skip_array_null_element(map)?;
             match map.de.parse_whitespace(){
               Some(b']') => Err(map.de.peek_error(ErrorCode::TrailingComma)),
               Some(_) => Ok(true),
@@ -1907,7 +1931,7 @@ impl<'de, 'a> de::MapAccess<'de> for MapAccess<'de, 'a>{
               None => Err(map.de.peek_error(ErrorCode::EofWhileParsingValue)),
             }
           },
-          TableKind::IdMap => {
+          TableKind::NumericMap => {
             match map.de.parse_whitespace(){
               Some(b'0'..=b'9') => Ok(true),
               Some(b']') => Err(map.de.peek_error(ErrorCode::TrailingComma)),
@@ -1931,7 +1955,7 @@ impl<'de, 'a> de::MapAccess<'de> for MapAccess<'de, 'a>{
         TableKind::Object => {
           Ok(Some(seed.deserialize(MapKeyDeserializer{de: &mut *self.de})?))
         },
-        TableKind::IdMap => {
+        TableKind::NumericMap => {
           Ok(Some(seed.deserialize(&mut *self.de)?))
         },
       }
@@ -1951,8 +1975,8 @@ impl<'de, 'a> de::MapAccess<'de> for MapAccess<'de, 'a>{
       TableKind::Object => {
         self.de.parse_object_colon()?;
       },
-      TableKind::IdMap => {
-        self.de.parse_id_map_colon()?;
+      TableKind::NumericMap => {
+        self.de.parse_numeric_map_colon()?;
       },
     }
     seed.deserialize(&mut *self.de)
