@@ -219,9 +219,9 @@ where
   }
 
   #[inline]
-  fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
-    self.formatter.begin_array(&mut self.output);
-    Ok(Compound::new(self))
+  fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
+    self.formatter.begin_array(&mut self.output, len);
+    Ok(Compound::new(self, len))
   }
 
   #[inline]
@@ -245,8 +245,8 @@ where
   }
 
   #[inline]
-  fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
-    Ok(Compound::new(self))
+  fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
+    Ok(Compound::new(self, len))
   }
 
   #[inline]
@@ -290,15 +290,24 @@ enum State{
   Rest,
 }
 
+#[derive(Default, Clone, Copy)]
+enum KeyKind{
+  Num,
+  #[default]
+  Other,
+}
+
 pub struct Compound<'a, F: 'a>{
   ser: &'a mut Serializer<F>,
+  len: Option<usize>,
   state: State,
   key_kind: KeyKind,
 }
 impl<'a, F> Compound<'a, F>{
-  pub fn new(ser: &'a mut Serializer<F>) -> Self{
+  pub fn new(ser: &'a mut Serializer<F>, len: Option<usize>) -> Self{
     Self{
       ser,
+      len,
       state: State::First,
       key_kind: KeyKind::default(),
     }
@@ -324,7 +333,7 @@ where
   }
 
   fn end(self) -> Result<Self::Ok, Self::Error>{
-    self.ser.formatter.end_array(&mut self.ser.output);
+    self.ser.formatter.end_array(&mut self.ser.output, self.len);
     Ok(())
   }
 }
@@ -382,7 +391,7 @@ where
   }
 
   fn end(self) -> Result<Self::Ok, Self::Error>{
-    self.ser.formatter.end_array(&mut self.ser.output);
+    self.ser.formatter.end_array(&mut self.ser.output, self.len);
     self.ser.formatter.end_object_value(&mut self.ser.output);
     self.ser.formatter.end_object(&mut self.ser.output);
     Ok(())
@@ -403,16 +412,16 @@ where
     if let State::First = &self.state {
       self.key_kind = key.serialize(KeyKindProbe)?;
       match self.key_kind {
-        KeyKind::PosInt => self.ser.formatter.begin_id_map(&mut self.ser.output),
+        KeyKind::Num => self.ser.formatter.begin_numeric_map(&mut self.ser.output, self.len),
         KeyKind::Other => self.ser.formatter.begin_object(&mut self.ser.output),
       };
     }
 
     match self.key_kind{
-      KeyKind::PosInt => {
-        self.ser.formatter.begin_id_map_key(&mut self.ser.output, self.state == State::First);
-        key.serialize(IdMapKeySerializer{ser: self.ser})?;
-        self.ser.formatter.end_id_map_key(&mut self.ser.output);
+      KeyKind::Num => {
+        self.ser.formatter.begin_numeric_map_key(&mut self.ser.output, self.state == State::First);
+        key.serialize(NumericMapKeySerializer {ser: self.ser})?;
+        self.ser.formatter.end_numeric_map_key(&mut self.ser.output);
       },
       KeyKind::Other => {
         self.ser.formatter.begin_object_key(&mut self.ser.output, self.state == State::First);
@@ -430,10 +439,10 @@ where
     T: ?Sized + Serialize
   {
     match self.key_kind {
-      KeyKind::PosInt => {
-        self.ser.formatter.begin_id_map_value(&mut self.ser.output);
+      KeyKind::Num => {
+        self.ser.formatter.begin_numeric_map_value(&mut self.ser.output);
         value.serialize(&mut *self.ser)?;
-        self.ser.formatter.end_id_map_value(&mut self.ser.output);
+        self.ser.formatter.end_numeric_map_value(&mut self.ser.output);
       },
       KeyKind::Other => {
         self.ser.formatter.begin_object_value(&mut self.ser.output);
@@ -455,8 +464,8 @@ where
 
   fn end(self) -> Result<Self::Ok, Self::Error>{
     match self.key_kind {
-      KeyKind::PosInt => {
-        self.ser.formatter.end_id_map(&mut self.ser.output);
+      KeyKind::Num => {
+        self.ser.formatter.end_numeric_map(&mut self.ser.output, self.len);
       },
       KeyKind::Other => {
         self.ser.formatter.end_object(&mut self.ser.output);
@@ -705,11 +714,11 @@ where
 }
 
 
-struct IdMapKeySerializer<'a, F: 'a>{
+struct NumericMapKeySerializer<'a, F: 'a>{
   ser: &'a mut Serializer<F>,
 }
 
-impl<'a, F> ser::Serializer for IdMapKeySerializer<'a, F>
+impl<'a, F> ser::Serializer for NumericMapKeySerializer<'a, F>
 where
   F: Formatter
 {
@@ -725,7 +734,7 @@ where
   type SerializeStructVariant = Impossible<Self::Ok, Self::Error>;
 
   fn serialize_bool(self, _v: bool) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   delegate!{
@@ -740,92 +749,86 @@ where
       fn serialize_u32(self, v: u32) -> Result<Self::Ok, Self::Error>;
       fn serialize_u64(self, v: u64) -> Result<Self::Ok, Self::Error>;
       fn serialize_u128(self, v: u128) -> Result<Self::Ok, Self::Error>;
+      fn serialize_f32(self, _v: f32) -> Result<Self::Ok, Self::Error>;
+      fn serialize_f64(self, _v: f64) -> Result<Self::Ok, Self::Error>;
     }
   }
 
-  fn serialize_f32(self, _v: f32) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
-  }
-
-  fn serialize_f64(self, _v: f64) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
-  }
-
   fn serialize_char(self, _v: char) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_str(self, _v: &str) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_bytes(self, _v: &[u8]) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_none(self) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_some<T>(self, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_unit(self) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_unit_struct(self, _name: &'static str) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_unit_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str) -> Result<Self::Ok, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_newtype_struct<T>(self, _name: &'static str, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_newtype_variant<T>(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _value: &T) -> Result<Self::Ok, Self::Error>
   where
     T: ?Sized + Serialize
   {
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_tuple_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeTupleStruct, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_tuple_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeTupleVariant, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_struct(self, _name: &'static str, _len: usize) -> Result<Self::SerializeStruct, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 
   fn serialize_struct_variant(self, _name: &'static str, _variant_index: u32, _variant: &'static str, _len: usize) -> Result<Self::SerializeStructVariant, Self::Error>{
-    Err(Error::code(ErrorCode::IdMapKeyMustBeAnInteger))
+    Err(Error::code(ErrorCode::KeyMustBeAStringOrANumber))
   }
 }
 
@@ -835,15 +838,6 @@ where
 
 
 
-
-
-
-#[derive(Default, Clone, Copy)]
-enum KeyKind{
-  PosInt,
-  #[default]
-  Other,
-}
 struct KeyKindProbe;
 impl ser::Serializer for KeyKindProbe{
   type Ok = KeyKind;
@@ -859,30 +853,30 @@ impl ser::Serializer for KeyKindProbe{
   fn serialize_bool(self, _v: bool) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
   }
-  fn serialize_i8(self, v: i8) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_i8(self, _v: i8) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
 
-  fn serialize_i16(self, v: i16) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_i16(self, _v: i16) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
-  fn serialize_i32(self, v: i32) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_i32(self, _v: i32) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
-  fn serialize_i64(self, v: i64) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_i64(self, _v: i64) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
-  fn serialize_u8(self, v: u8) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_u8(self, _v: u8) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
-  fn serialize_u16(self, v: u16) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_u16(self, _v: u16) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
-  fn serialize_u32(self, v: u32) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_u32(self, _v: u32) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
-  fn serialize_u64(self, v: u64) -> Result<KeyKind, Error>{
-    Ok(if v > 0 { KeyKind::PosInt } else { KeyKind::Other })
+  fn serialize_u64(self, _v: u64) -> Result<KeyKind, Error>{
+    Ok(KeyKind::Num)
   }
   fn serialize_f32(self, _v: f32) -> Result<KeyKind, Error>{
     Ok(KeyKind::Other)
@@ -1176,7 +1170,7 @@ pub trait Formatter{
   /// to represent bytes as a nuan5json array of integers (the default), or some
   /// nuan5json string encoding like hex or base64.
   fn write_byte_array(&mut self, output: &mut Output, value: &[u8]){
-    self.begin_array(output);
+    self.begin_array(output, Some(value.len()));
     let mut first = true;
     for byte in value{
       self.begin_array_value(output, first);
@@ -1184,19 +1178,19 @@ pub trait Formatter{
       self.end_array_value(output);
       first = false;
     }
-    self.end_array(output)
+    self.end_array(output, Some(value.len()))
   }
 
   /// Called before every array.  Writes a `[`.
   #[inline]
-  fn begin_array(&mut self, output: &mut Output){
-    output.push(b'[');
+  fn begin_array(&mut self, output: &mut Output, len: Option<usize>){
+    output.push(if let Some(0) = len { b'{' } else { b'[' });
   }
 
   /// Called after every array.  Writes a `]`.
   #[inline]
-  fn end_array(&mut self, output: &mut Output){
-    output.push(b']');
+  fn end_array(&mut self, output: &mut Output, len: Option<usize>){
+    output.push(if let Some(0) = len { b'}' } else { b']' });
   }
 
   /// Called before every array value.  Writes a `,` if needed.
@@ -1253,43 +1247,43 @@ pub trait Formatter{
     let _ = output;
   }
 
-  /// Called before every idMap.  Writes a `[:`.
+  /// Called before every NumericMap.  Writes a `[:`.
   #[inline]
-  fn begin_id_map(&mut self, output: &mut Output){
-    output.extend_from_slice(b"[:");
+  fn begin_numeric_map(&mut self, output: &mut Output, len: Option<usize>){
+    output.extend_from_slice(if let Some(0) = len { b"{" } else { b"[:" });
   }
 
-  /// Called after every idMap.  Writes a `]`.
+  /// Called after every NumericMap.  Writes a `]`.
   #[inline]
-  fn end_id_map(&mut self, output: &mut Output){
-    output.push(b']');
+  fn end_numeric_map(&mut self, output: &mut Output, len: Option<usize>){
+    output.push(if let Some(0) = len { b'}' } else { b']' });
   }
 
-  /// Called before every idMap key.
+  /// Called before every NumericMap key.
   #[inline]
-  fn begin_id_map_key(&mut self, output: &mut Output, first: bool){
+  fn begin_numeric_map_key(&mut self, output: &mut Output, first: bool){
     if !first {
       output.push(b',');
     }
   }
 
-  /// Called after every idMap key.  A `:` should be written
-  /// by either this method or `begin_id_map_value`.
+  /// Called after every NumericMap key.  A `:` should be written
+  /// by either this method or `begin_numeric_map_value`.
   #[inline]
-  fn end_id_map_key(&mut self, output: &mut Output){
+  fn end_numeric_map_key(&mut self, output: &mut Output){
     let _ = output;
   }
 
-  /// Called before every idMap value.  A `:` should be written
-  /// by either this method or `end_id_map_key`.
+  /// Called before every NumericMap value.  A `:` should be written
+  /// by either this method or `end_numeric_map_key`.
   #[inline]
-  fn begin_id_map_value(&mut self, output: &mut Output){
+  fn begin_numeric_map_value(&mut self, output: &mut Output){
     output.push(b':');
   }
 
-  /// Called after every idMap value.
+  /// Called after every NumericMap value.
   #[inline]
-  fn end_id_map_value(&mut self, output: &mut Output){
+  fn end_numeric_map_value(&mut self, output: &mut Output){
     let _ = output;
   }
 
@@ -1343,14 +1337,14 @@ impl<'a> Default for PrettyFormatter<'a>{
 
 impl<'a> Formatter for PrettyFormatter<'a>{
   #[inline]
-  fn begin_array(&mut self, output: &mut Output){
+  fn begin_array(&mut self, output: &mut Output, len: Option<usize>){
     self.current_indent += 1;
     self.has_value = false;
-    output.push(b'[');
+    output.push(if let Some(0) = len { b'{' } else { b'[' });
   }
 
   #[inline]
-  fn end_array(&mut self, output: &mut Output){
+  fn end_array(&mut self, output: &mut Output, len: Option<usize>){
     self.current_indent -= 1;
 
     if self.has_value {
@@ -1358,7 +1352,7 @@ impl<'a> Formatter for PrettyFormatter<'a>{
       indent(output, self.current_indent, self.indent);
     }
 
-    output.push(b']');
+    output.push(if let Some(0) = len { b'}' } else { b']' });
   }
 
   #[inline]
@@ -1410,14 +1404,14 @@ impl<'a> Formatter for PrettyFormatter<'a>{
   }
 
   #[inline]
-  fn begin_id_map(&mut self, output: &mut Output){
+  fn begin_numeric_map(&mut self, output: &mut Output, len: Option<usize>){
     self.current_indent += 1;
     self.has_value = false;
-    output.extend_from_slice(b"[:");
+    output.extend_from_slice(if let Some(0) = len { b"{" } else { b"[:" });
   }
 
   #[inline]
-  fn end_id_map(&mut self, output: &mut Output){
+  fn end_numeric_map(&mut self, output: &mut Output, len: Option<usize>){
     self.current_indent -= 1;
 
     if self.has_value {
@@ -1425,22 +1419,22 @@ impl<'a> Formatter for PrettyFormatter<'a>{
       indent(output, self.current_indent, self.indent);
     }
 
-    output.push(b']');
+    output.push(if let Some(0) = len { b'}' } else { b']' });
   }
 
   #[inline]
-  fn begin_id_map_key(&mut self, output: &mut Output, first: bool){
+  fn begin_numeric_map_key(&mut self, output: &mut Output, first: bool){
     output.extend_from_slice(if first { b"\n" } else { b",\n" });
     indent(output, self.current_indent, self.indent)
   }
 
   #[inline]
-  fn begin_id_map_value(&mut self, output: &mut Output){
+  fn begin_numeric_map_value(&mut self, output: &mut Output){
     output.extend_from_slice(b": ");
   }
 
   #[inline]
-  fn end_id_map_value(&mut self, output: &mut Output){
+  fn end_numeric_map_value(&mut self, output: &mut Output){
     let _ = output;
     self.has_value = true;
   }

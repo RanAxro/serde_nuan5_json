@@ -76,7 +76,6 @@ pub enum ErrorCode {
   // ===== 键相关错误 =====
   KeyMustBeAStringOrANumber,
   FloatKeyMustBeFinite,
-  IdMapKeyMustBeAnInteger,
   ExpectedNumericKey,
 
   // ===== 对象/Map 解析错误 =====
