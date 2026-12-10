@@ -200,14 +200,14 @@ impl<'a> Deserializer<'a>{
       b'0' => {
         buf.push('0');
         // There can be only one leading '0'.
-        match self.expect_peek()?{
-          b'0'..=b'9' => Err(self.peek_error(ErrorCode::InvalidNumber)),
+        match self.peek(){
+          Some(b'0'..=b'9') => Err(self.peek_error(ErrorCode::InvalidNumber)),
           _ => Ok(()),
         }
       }
       c @ b'1'..=b'9' => {
         buf.push(c as char);
-        while let c @ b'0'..=b'9' = self.expect_peek()?{
+        while let Some(c @ b'0'..=b'9') = self.peek(){
           self.discard();
           buf.push(c as char);
         }
@@ -481,8 +481,8 @@ impl<'a> Deserializer<'a>{
     match self.expect_next()?{
       b'0' => {
         // There can be only one leading '0'.
-        match self.expect_peek()?{
-          b'0'..=b'9' => Err(self.peek_error(ErrorCode::InvalidNumber)),
+        match self.peek(){
+          Some(b'0'..=b'9') => Err(self.peek_error(ErrorCode::InvalidNumber)),
           _ => self.parse_number(positive, 0),
         }
       }
@@ -490,8 +490,8 @@ impl<'a> Deserializer<'a>{
         let mut significand = (c - b'0') as u64;
 
         loop{
-          match self.expect_peek()?{
-            c @ b'0'..=b'9' => {
+          match self.peek(){
+            Some(c @ b'0'..=b'9') => {
               let digit = (c - b'0') as u64;
 
               // We need to be careful with overflow. If we can,
@@ -516,10 +516,10 @@ impl<'a> Deserializer<'a>{
   }
 
   fn parse_number(&mut self, positive: bool, significand: u64) -> Result<ParserNumber, Error>{
-    // self.expect_next()?
-    match self.expect_peek()?{
-      b'.' => Ok(ParserNumber::F64(self.parse_decimal(positive, significand, 0)?)),
-      b'e' | b'E' => Ok(ParserNumber::F64(self.parse_exponent(positive, significand, 0)?)),
+    // EOF is a valid number terminator at the top level.
+    match self.peek(){
+      Some(b'.') => Ok(ParserNumber::F64(self.parse_decimal(positive, significand, 0)?)),
+      Some(b'e' | b'E') => Ok(ParserNumber::F64(self.parse_exponent(positive, significand, 0)?)),
       _ => {
         if positive {
           Ok(ParserNumber::U64(significand))
@@ -541,7 +541,7 @@ impl<'a> Deserializer<'a>{
     self.discard();
 
     let mut exponent_after_decimal_point = 0;
-    while let c @ b'0'..=b'9' = self.expect_peek()?{
+    while let Some(c @ b'0'..=b'9') = self.peek(){
       let digit = (c - b'0') as u64;
 
       if overflow!(significand * 10 + digit, u64::MAX) {
@@ -563,8 +563,8 @@ impl<'a> Deserializer<'a>{
     }
 
     let exponent = exponent_before_decimal_point + exponent_after_decimal_point;
-    match self.expect_peek()?{
-      b'e' | b'E' => self.parse_exponent(positive, significand, exponent),
+    match self.peek(){
+      Some(b'e' | b'E') => self.parse_exponent(positive, significand, exponent),
       _ => self.f64_from_parts(positive, significand, exponent),
     }
   }
@@ -572,12 +572,12 @@ impl<'a> Deserializer<'a>{
   fn parse_exponent(&mut self, positive: bool, significand: u64, starting_exp: i32) -> Result<f64, Error>{
     self.discard();
 
-    let positive_exp = match self.expect_peek()?{
-      b'+' => {
+    let positive_exp = match self.peek(){
+      Some(b'+') => {
         self.discard();
         true
       }
-      b'-' => {
+      Some(b'-') => {
         self.discard();
         false
       }
@@ -592,7 +592,7 @@ impl<'a> Deserializer<'a>{
       }
     };
 
-    while let c @ b'0'..=b'9' = self.expect_peek()?{
+    while let Some(c @ b'0'..=b'9') = self.peek(){
       self.discard();
       let digit = (c - b'0') as i32;
 
@@ -649,17 +649,17 @@ impl<'a> Deserializer<'a>{
   fn parse_long_integer(&mut self, positive: bool, significand: u64) -> Result<f64, Error>{
     let mut exponent = 0;
     loop {
-      match self.expect_peek()?{
-        b'0'..=b'9' => {
+      match self.peek(){
+        Some(b'0'..=b'9') => {
           self.discard();
           // This could overflow... if your integer is gigabytes long.
           // Ignore that possibility.
           exponent += 1;
         }
-        b'.' => {
+        Some(b'.') => {
           return self.parse_decimal(positive, significand, exponent);
         }
-        b'e' | b'E' => {
+        Some(b'e' | b'E') => {
           return self.parse_exponent(positive, significand, exponent);
         }
         _ => {
@@ -674,12 +674,12 @@ impl<'a> Deserializer<'a>{
   fn parse_decimal_overflow(&mut self, positive: bool, significand: u64, exponent: i32) -> Result<f64, Error>{
     // The next multiply/add would overflow, so just ignore all further
     // digits.
-    while let b'0'..=b'9' = self.expect_peek()?{
+    while let Some(b'0'..=b'9') = self.peek(){
       self.discard();
     }
 
-    match self.expect_peek()?{
-      b'e' | b'E' => self.parse_exponent(positive, significand, exponent),
+    match self.peek(){
+      Some(b'e' | b'E') => self.parse_exponent(positive, significand, exponent),
       _ => self.f64_from_parts(positive, significand, exponent),
     }
   }
@@ -694,7 +694,7 @@ impl<'a> Deserializer<'a>{
       return Err(self.error(ErrorCode::NumberOutOfRange));
     }
 
-    while let b'0'..=b'9' = self.expect_peek()?{
+    while let Some(b'0'..=b'9') = self.peek(){
       self.discard();
     }
     Ok(if positive { 0.0 } else { -0.0 })
@@ -1161,12 +1161,12 @@ impl<'a> Deserializer<'a>{
     match self.expect_next()?{
       b'0' => {
         // There can be only one leading '0'.
-        if let b'0'..=b'9' = self.expect_peek()?{
+        if let Some(b'0'..=b'9') = self.peek(){
           return Err(self.peek_error(ErrorCode::InvalidNumber));
         }
       }
       b'1'..=b'9' => {
-        while let b'0'..=b'9' = self.expect_peek()?{
+        while let Some(b'0'..=b'9') = self.peek(){
           self.discard();
         }
       }
@@ -1175,9 +1175,9 @@ impl<'a> Deserializer<'a>{
       }
     }
 
-    match self.expect_peek()?{
-      b'.' => self.ignore_decimal(),
-      b'e' | b'E' => self.ignore_exponent(),
+    match self.peek(){
+      Some(b'.') => self.ignore_decimal(),
+      Some(b'e' | b'E') => self.ignore_exponent(),
       _ => Ok(()),
     }
   }
@@ -1186,7 +1186,7 @@ impl<'a> Deserializer<'a>{
     self.discard();
 
     let mut at_least_one_digit = false;
-    while let b'0'..=b'9' = self.expect_peek()?{
+    while let Some(b'0'..=b'9') = self.peek(){
       self.discard();
       at_least_one_digit = true;
     }
@@ -1195,8 +1195,8 @@ impl<'a> Deserializer<'a>{
       return Err(self.peek_error(ErrorCode::InvalidNumber));
     }
 
-    match self.expect_peek()?{
-      b'e' | b'E' => self.ignore_exponent(),
+    match self.peek(){
+      Some(b'e' | b'E') => self.ignore_exponent(),
       _ => Ok(()),
     }
   }
@@ -1204,8 +1204,8 @@ impl<'a> Deserializer<'a>{
   fn ignore_exponent(&mut self) -> Result<(), Error>{
     self.discard();
 
-    match self.expect_peek()?{
-      b'+' | b'-' => self.discard(),
+    match self.peek(){
+      Some(b'+' | b'-') => self.discard(),
       _ => {}
     }
 
@@ -1217,7 +1217,7 @@ impl<'a> Deserializer<'a>{
       }
     }
 
-    while let b'0'..=b'9' = self.expect_peek()?{
+    while let Some(b'0'..=b'9') = self.peek(){
       self.discard();
     }
 

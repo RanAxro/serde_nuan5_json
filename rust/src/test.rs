@@ -39,3 +39,39 @@ fn test_2(){
   let test: Vec<i32> = de::from_str("[:]").unwrap();
   println!("{:?}", test);
 }
+
+#[test]
+fn test_top_level_numbers_at_eof(){
+  assert_eq!(de::from_str::<i32>("0").unwrap(), 0);
+  assert_eq!(de::from_str::<i32>("123").unwrap(), 123);
+  assert_eq!(de::from_str::<i32>("-123").unwrap(), -123);
+  assert_eq!(de::from_str::<f64>("1.5").unwrap(), 1.5);
+  assert_eq!(de::from_str::<f64>("1e2").unwrap(), 100.0);
+  assert_eq!(de::from_str::<f64>("0e9999999999").unwrap(), 0.0);
+  assert!(de::from_str::<f64>("184467440737095516160").is_ok());
+  assert!(de::from_str::<f64>("184467440737095516160.0").is_ok());
+
+  assert_eq!(
+    de::from_str::<i128>("123456789012345678901234567890").unwrap(),
+    123456789012345678901234567890,
+  );
+  assert_eq!(
+    de::from_str::<u128>("123456789012345678901234567890").unwrap(),
+    123456789012345678901234567890,
+  );
+}
+
+#[test]
+fn test_ignored_top_level_numbers_at_eof(){
+  let _: serde::de::IgnoredAny = de::from_str("123").unwrap();
+  let _: serde::de::IgnoredAny = de::from_str("1.5").unwrap();
+  let _: serde::de::IgnoredAny = de::from_str("1e2").unwrap();
+}
+
+#[test]
+fn test_incomplete_numbers_still_fail(){
+  assert!(de::from_str::<i32>("-").is_err());
+  assert!(de::from_str::<f64>("1.").is_err());
+  assert!(de::from_str::<f64>("1e").is_err());
+  assert!(de::from_str::<f64>("1e+").is_err());
+}
