@@ -21,6 +21,7 @@ import {
   BIGINT_VISITOR,
   STRING_VISITOR,
   NONE_VISITOR,
+  IGNORE_VALUE,
   DESERIALIZE_ANY,
   DESERIALIZE_STRING,
   DESERIALIZE_DATE,
@@ -490,7 +491,7 @@ export class TupleSchema<const T extends readonly Schema[]> implements Schema<{ 
           value.push(r1.data.element);
         }
 
-        const extra = seq.nextElement((de) => de.deserializeAny(ANY_VISITOR));
+        const extra = seq.nextElement(IGNORE_VALUE);
         if(!extra.ok) return err(extra.error);
         if(extra.data.hasElement){
           return err(SerdeError.code(
@@ -855,8 +856,7 @@ export class ObjectSchema<T extends Record<string, Schema>> extends BaseObjectSc
   }
 
   protected override deserializeUnknownField(map: MapAccess): Result<void, Error>{
-    const result = map.nextValue(DESERIALIZE_ANY);
-    return result.ok ? ok(void 0) : err(result.error);
+    return map.nextValue(IGNORE_VALUE);
   }
 }
 
@@ -1551,9 +1551,9 @@ export class DiscriminatedUnionSchema<
           if(!key.ok) return err(key.error);
           if(!key.data.hasElement) break;
 
-          const value = map.nextValue((de) => de.deserializeAny(ANY_VISITOR));
-          if(!value.ok) return err(value.error);
           if(this.discriminatorKeys.has(key.data.element)){
+            const value = map.nextValue((de) => de.deserializeAny(ANY_VISITOR));
+            if(!value.ok) return err(value.error);
             if(discriminatorKey !== undefined){
               return err(SerdeError.code(
                 SerdeErrorCode.UnexpectedField,
@@ -1562,6 +1562,9 @@ export class DiscriminatedUnionSchema<
             }
             discriminatorKey = key.data.element;
             discriminatorValue = value.data;
+          }else{
+            const ignored = map.nextValue(IGNORE_VALUE);
+            if(!ignored.ok) return err(ignored.error);
           }
         }
 
@@ -2306,7 +2309,7 @@ export class InvalidSchema<T extends Schema> implements Schema<T["_inferType"]>{
     if(r1.ok) return r1;
 
     record.restore();
-    const r2 = deserializer.deserializeAny(ANY_VISITOR);
+    const r2 = deserializer.ignoreValue();
     if(!r2.ok) return err(r2.error);
 
     return ok(cloneDefaultValue(this.value));

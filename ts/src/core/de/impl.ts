@@ -134,12 +134,16 @@ export class RegExpVisitor extends Visitor<RegExp>{
   override visitSeq(seq: SeqAccess): Result<RegExp, Error>{
     const array: string[] = [];
     for(;;){
-      const r1 = seq.nextElement(DESERIALIZE_STRING);
-      if(!r1.ok) return err(r1.error);
-      const nextElement = r1.data;
-
-      if(!nextElement.hasElement) break;
-      array.push(nextElement.element);
+      if(array.length < 2){
+        const r1 = seq.nextElement(DESERIALIZE_STRING);
+        if(!r1.ok) return err(r1.error);
+        if(!r1.data.hasElement) break;
+        array.push(r1.data.element);
+      }else{
+        const r1 = seq.nextElement(IGNORE_VALUE);
+        if(!r1.ok) return err(r1.error);
+        if(!r1.data.hasElement) break;
+      }
     }
     if(array[0] === undefined) return super.visitSeq(seq);
     return createRegExp(array[0], array[1]);
@@ -153,13 +157,24 @@ export class RegExpVisitor extends Visitor<RegExp>{
       const key = r1.data;
 
       if(!key.hasElement) break;
-      const r2 = map.nextValue(DESERIALIZE_STRING);
-      if(!r2.ok) return err(r2.error);
-      const value = r2.data;
 
       switch(key.element){
-        case "source": source = value; break;
-        case "flags": flags = value; break;
+        case "source": {
+          const r2 = map.nextValue(DESERIALIZE_STRING);
+          if(!r2.ok) return err(r2.error);
+          source = r2.data;
+          break;
+        }
+        case "flags": {
+          const r2 = map.nextValue(DESERIALIZE_STRING);
+          if(!r2.ok) return err(r2.error);
+          flags = r2.data;
+          break;
+        }
+        default: {
+          const ignored = map.nextValue(IGNORE_VALUE);
+          if(!ignored.ok) return err(ignored.error);
+        }
       }
     }
     if(source === undefined) return super.visitMap(map);
@@ -191,6 +206,7 @@ export const DATE_VISITOR = new DateVisitor();
 export const REGEXP_VISITOR = new RegExpVisitor();
 
 export const DESERIALIZE_ANY: Deserialize<any> = (de) => de.deserializeAny(ANY_VISITOR);
+export const IGNORE_VALUE: Deserialize<void> = (de) => de.ignoreValue();
 export const DESERIALIZE_BOOL: Deserialize<boolean> = (de) => de.deserializeBool(BOOL_VISITOR);
 export const DESERIALIZE_NUMBER: Deserialize<number> = (de) => de.deserializeNumber(NUMBER_VISITOR);
 export const DESERIALIZE_BIGINT: Deserialize<bigint> = (de) => de.deserializeBigint(BIGINT_VISITOR);

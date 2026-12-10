@@ -4,6 +4,8 @@ import { SerdeError, SerdeErrorCode, type Result, err } from "../error";
 export abstract class Deserializer{
   abstract record(): DeserializerRecord;
 
+  abstract ignoreValue(): Result<void, Error>;
+
   abstract deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>;
   abstract deserializeBool<T>(visitor: Visitor<T>): Result<T, Error>;
   abstract deserializeNumber<T>(visitor: Visitor<T>): Result<T, Error>;

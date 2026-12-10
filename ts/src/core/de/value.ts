@@ -1,4 +1,4 @@
-import type { Result } from "../error";
+import { ok, type Result } from "../error";
 import { Deserializer, DeserializerRecord, type Visitor } from "./de";
 
 
@@ -11,6 +11,10 @@ export const NONE_DESERIALIZER_RECORD = new NoneDeserializerRecord();
 export abstract class ValueDeserializer<T> extends Deserializer{
   override record(): DeserializerRecord{
     return NONE_DESERIALIZER_RECORD;
+  }
+
+  override ignoreValue(): Result<void, Error>{
+    return ok(void 0);
   }
 
   abstract override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>;

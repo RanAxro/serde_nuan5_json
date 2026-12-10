@@ -2,7 +2,7 @@ import { Nuan5JsonSerdeError, Nuan5JsonSerdeErrorCode, Nuan5JsonSerdeType } from
 import { Deserializer, SeqAccess, MapAccess, type Visitor, type Deserialize, DeserializerRecord, type NextElement, element, noElement } from "./core/de/de";
 import { NoneDeserializer, NumberDeserializer } from "./core/de/value";
 import { err, ok, type Result, map as mapResult } from "./core/error";
-import { DESERIALIZE_ANY, DESERIALIZE_NUMBER } from "./core/de/impl";
+import { DESERIALIZE_NUMBER } from "./core/de/impl";
 
 
 export interface Position{
@@ -782,7 +782,7 @@ export class Nuan5JsonDeserializer extends Deserializer{
   }
   
   // ignore
-  ignoreValue(): Result<void, Error>{
+  override ignoreValue(): Result<void, Error>{
     const stack: number[] = [];
     let enclosing: number | null = null;
 
@@ -1415,6 +1415,11 @@ export class MapKeyDeserializer extends Deserializer{
     return this.de.record();
   }
 
+  override ignoreValue(): Result<void, Error>{
+    this.de.discard();
+    return mapResult(this.de.parseString(), () => undefined);
+  }
+
   override deserializeAny<T>(visitor: Visitor<T>): Result<T, Error>{
     this.de.discard();
     const r1 = this.de.parseString();
@@ -1562,7 +1567,7 @@ export class Nuan5JsonSeqAccess extends SeqAccess{
 
         const r2 = mapAccess.nextValue((de) => {
           map.set(key, this.de.record());
-          return DESERIALIZE_ANY(de);
+          return de.ignoreValue();
         });
         if(!r2.ok) return err(r2.error);
       }

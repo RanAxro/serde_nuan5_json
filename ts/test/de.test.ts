@@ -324,6 +324,17 @@ describe("deserialize", () => {
     }
   });
 
+  it("ignores unused RegExp fields and sequence entries", () => {
+    expect(Nuan5Json.deserialize(
+      '{"source":"a","flags":"g","extra":{"nested":[1,2]}}',
+      regExp(),
+    )).toEqual(/a/g);
+    expect(Nuan5Json.deserialize(
+      '["a","g",{"ignored":true},[1,2]]',
+      regExp(),
+    )).toEqual(/a/g);
+  });
+
   it("ignores nested values according to the Rust implementation", () => {
     const inputs = [
       "null",
