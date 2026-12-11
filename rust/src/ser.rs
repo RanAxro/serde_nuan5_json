@@ -463,6 +463,10 @@ where
   }
 
   fn end(self) -> Result<Self::Ok, Self::Error>{
+    if let State::First = self.state {
+      self.ser.formatter.begin_object(&mut self.ser.output);
+    }
+
     match self.key_kind {
       KeyKind::Num => {
         self.ser.formatter.end_numeric_map(&mut self.ser.output, self.len);
