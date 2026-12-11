@@ -91,4 +91,8 @@ The permitted range is from `1` to `16`.
 This repo provides serialization and deserialization tools for the nuan5json in several languages.
 
 * [rust](rust/README.md)
+  - Serializer: Only Features I, II, V
+  - Deserializer: Only Features I, III
 * [typescript](ts/README.md)
+  - Serializer: All Features
+  - Deserializer: All Features
