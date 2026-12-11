@@ -50,6 +50,7 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:json-suite": "vitest run test/json-suite.test.ts --disableConsoleIntercept --reporter=verbose",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint src test *.config.ts",
@@ -63,8 +64,10 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@eslint/js": "^10.0.0",
+    "@types/node": "26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.0.0",
+    "json-test-suite": "1.0.0",
     "prettier": "^3.0.0",
     "publint": "^0.3.25",
     "tsup": "^9.0.0",

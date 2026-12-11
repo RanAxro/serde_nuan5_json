@@ -91,7 +91,7 @@ describe("deserialize", () => {
       expect(Nuan5Json.deserializeAny(input, options)).toBe(expected);
       expect(Nuan5Json.deserialize(input, number(), options)).toBe(expected);
     }
-    expect(Nuan5Json.deserialize("1.", number(), options)).toBe(1);
+    expect(Nuan5Json.tryDeserialize("1.", number(), options).ok).toBe(false);
     expect(Nuan5Json.tryDeserializeAny("+1206", options).ok).toBe(false);
     expect(Nuan5Json.tryDeserialize("+1206", number(), options).ok).toBe(false);
   });

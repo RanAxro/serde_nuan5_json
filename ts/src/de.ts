@@ -89,6 +89,9 @@ IS_DECIMAL_NUMBER_CHAR[CHAR.E] = 1;
 IS_DECIMAL_NUMBER_CHAR[CHAR.Hypen] = 1;
 IS_DECIMAL_NUMBER_CHAR[CHAR.Plus] = 1;
 
+const JSON_DECIMAL_NUMBER_PATTERN = /^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
+const INVALID_DECIMAL_NUMBER_PATTERN = /^[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/;
+
 const HEX_DIGIT_VALUE = new Uint8Array(128);
 HEX_DIGIT_VALUE.fill(0xFF);
 HEX_DIGIT_VALUE[CHAR.Num0] = 0;
@@ -433,6 +436,13 @@ export class Nuan5JsonDeserializer extends Deserializer{
     }
 
     const text = this.input.slice(start, this.index);
+    const pattern = allowLeadingZero
+      ? INVALID_DECIMAL_NUMBER_PATTERN
+      : JSON_DECIMAL_NUMBER_PATTERN;
+    if(!pattern.test(text)){
+      return err(this.peekError(Nuan5JsonSerdeErrorCode.InvalidNumber));
+    }
+
     const c = text.charCodeAt(0);
     const cc = text.charCodeAt(1);
     if(c === CHAR.Hypen || c === CHAR.Plus){
