@@ -92,7 +92,7 @@ This repo provides serialization and deserialization tools for the nuan5json in 
 
 * [rust](rust/README.md)
   - Serializer: Only Features I, II, V
-  - Deserializer: Only Features I, III
+  - Deserializer: All Features
 * [typescript](ts/README.md)
   - Serializer: All Features
   - Deserializer: All Features
